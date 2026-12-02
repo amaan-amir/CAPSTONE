@@ -1,0 +1,90 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: light;
+  --bs-teal-900: #1a365d;
+  --bs-teal-700: #294a63;
+  --bs-teal-100: #d9e3e9;
+  --bs-coral: #b45309;
+  --bs-canvas: #f2f4f3;
+  font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  color: #172b3a;
+  background: var(--bs-canvas);
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+}
+
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  min-width: 360px;
+  min-height: 100vh;
+  font-size: 16px;
+  line-height: 1.6;
+  background-color: var(--bs-canvas);
+  background-image:
+    linear-gradient(rgba(26, 54, 93, .025) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(26, 54, 93, .025) 1px, transparent 1px),
+    radial-gradient(ellipse at 86% 12%, rgba(180, 83, 9, .055), transparent 36%);
+  background-size: 32px 32px, 32px 32px, auto;
+}
+button, input, select, textarea { font: inherit; }
+button { cursor: pointer; }
+button:disabled { cursor: not-allowed; }
+
+.landing-hero {
+  position: relative;
+  isolation: isolate;
+  background-color: #f2f4f3;
+  background-image:
+    linear-gradient(90deg, rgba(246, 247, 245, .97) 0%, rgba(246, 247, 245, .92) 39%, rgba(246, 247, 245, .72) 100%),
+    url('/images/construction-site.jpg');
+  background-position: center, center 46%;
+  background-size: cover;
+  background-repeat: no-repeat;
+}
+
+.login-page {
+  background-color: #fff;
+  background-image:
+    linear-gradient(rgba(255, 255, 255, .975), rgba(255, 255, 255, .975)),
+    url('/images/construction-site.jpg');
+  background-position: center;
+  background-size: cover;
+}
+
+.login-showcase {
+  background-image:
+    linear-gradient(135deg, rgba(26, 54, 93, .9), rgba(18, 38, 64, .88)),
+    url('/images/construction-site.jpg');
+  background-position: center;
+  background-size: cover;
+}
+
+.thin-scrollbar::-webkit-scrollbar { width: 6px; height: 6px; }
+.thin-scrollbar::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 999px; }
+
+.hero-reveal { animation: hero-appear .35s ease-out both; }
+@keyframes hero-appear { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+
+button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible {
+  outline: 2px solid var(--bs-teal-700);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { scroll-behavior: auto !important; animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}
+
+@media (min-width: 1024px) {
+  .login-page { background-image: none; }
+}
+
+@media print {
+  body * { visibility: hidden !important; }
+  .print-voucher, .print-voucher * { visibility: visible !important; }
+  .print-voucher { position: absolute; inset: 0; width: 100%; padding: 32px; border: 0 !important; box-shadow: none !important; }
+  .no-print { display: none !important; }
+}
