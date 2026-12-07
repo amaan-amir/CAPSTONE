@@ -23,12 +23,9 @@ body {
   min-height: 100vh;
   font-size: 16px;
   line-height: 1.6;
-  background-color: var(--bs-canvas);
-  background-image:
-    linear-gradient(rgba(26, 54, 93, .025) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(26, 54, 93, .025) 1px, transparent 1px),
-    radial-gradient(ellipse at 86% 12%, rgba(180, 83, 9, .055), transparent 36%);
-  background-size: 32px 32px, 32px 32px, auto;
+  background-color: #f8fafc;
+  background-image: linear-gradient(155deg, #f8fafc 0%, #f1f5f9 55%, #fef8f2 100%);
+  background-attachment: fixed;
 }
 button, input, select, textarea { font: inherit; }
 button { cursor: pointer; }
@@ -58,6 +55,24 @@ button:disabled { cursor: not-allowed; }
 .login-showcase {
   background-image:
     linear-gradient(135deg, rgba(26, 54, 93, .9), rgba(18, 38, 64, .88)),
+    url('/images/construction-site.jpg');
+  background-position: center;
+  background-size: cover;
+}
+
+.dashboard-banner {
+  background-color: #1a365d;
+  background-image:
+    linear-gradient(105deg, rgba(26, 54, 93, .94) 0%, rgba(23, 47, 80, .86) 55%, rgba(26, 54, 93, .76) 100%),
+    url('/images/construction-site.jpg');
+  background-position: center;
+  background-size: cover;
+}
+
+.project-cover {
+  background-color: #1a365d;
+  background-image:
+    linear-gradient(180deg, rgba(23, 43, 58, .35) 0%, rgba(26, 54, 93, .88) 100%),
     url('/images/construction-site.jpg');
   background-position: center;
   background-size: cover;

@@ -1,7 +1,7 @@
 import { ArrowUpRight, ChevronRight } from 'lucide-react'
 
 export function Panel({ children, className = '' }) {
-  return <section className={`min-w-0 rounded-lg border border-slate-200 bg-white shadow-none ${className}`}>{children}</section>
+  return <section className={`min-w-0 rounded-xl border border-slate-200/80 bg-white shadow-sm ${className}`}>{children}</section>
 }
 
 export function SectionHeading({ eyebrow, title, action, onAction, icon: Icon }) {
@@ -38,7 +38,7 @@ export function KpiCard({ label, value, note, icon: Icon, tone = 'blue', footnot
     slate: 'bg-slate-100 text-slate-600 ring-slate-200',
   }
   return (
-    <div className="rounded-lg border border-slate-200 bg-white p-4 sm:p-5">
+    <div className="rounded-xl border border-slate-200/80 bg-white p-4 shadow-sm sm:p-5">
       <div className="flex items-start justify-between gap-2">
         <span className="text-xs font-semibold leading-5 text-slate-600">{label}</span>
         <span className={`grid h-8 w-8 shrink-0 place-items-center rounded-lg ring-1 ${tones[tone]}`}><Icon size={16} /></span>

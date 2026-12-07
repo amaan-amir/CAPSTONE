@@ -1,0 +1,8 @@
+{
+  "name": "buildsync",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node backend/server.js"
+  }
+}

@@ -8,7 +8,6 @@ const styles = {
   Pending: 'bg-amber-50 text-amber-700 ring-amber-200',
   Draft: 'bg-slate-100 text-slate-600 ring-slate-200',
   InProgress: 'bg-blue-50 text-blue-700 ring-blue-200',
-  Dispatched: 'bg-blue-50 text-blue-700 ring-blue-200',
   Conditional: 'bg-amber-50 text-amber-700 ring-amber-200',
   High: 'bg-amber-50 text-amber-700 ring-amber-200',
   Critical: 'bg-rose-50 text-rose-700 ring-rose-200',

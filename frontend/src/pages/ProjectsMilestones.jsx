@@ -10,17 +10,34 @@ export default function ProjectsMilestones() {
   const { data, activeProjectId, setActiveProjectId, activeRole, updateMilestone, certifyMilestone } = useBuildSync()
   const [completionDraft, setCompletionDraft] = useState({})
   const [savedMessage, setSavedMessage] = useState('')
-  const projects = activeProjectId === 'all' ? data.Projects : data.Projects.filter((item) => item.project_id === activeProjectId)
+  const assignedSubcontractorId = data.Subcontractors[0]?.subcontractor_id
+  const assignedProjectIds = new Set(data.Contracts
+    .filter((contract) => contract.subcontractor_id === assignedSubcontractorId)
+    .map((contract) => contract.project_id))
+  const roleProjects = activeRole === 'Subcontractor'
+    ? data.Projects.filter((project) => assignedProjectIds.has(project.project_id))
+    : data.Projects
+  const projects = activeProjectId === 'all'
+    ? roleProjects
+    : roleProjects.filter((item) => item.project_id === activeProjectId)
   const selectedProjectId = projects[0]?.project_id
   const canEditProgress = ['Site Engineer', 'Project Manager', 'Project Director'].includes(activeRole)
   const canCertify = ['Project Manager', 'Project Director'].includes(activeRole)
   const milestones = useMemo(() => data.Milestones.filter((item) => item.project_id === selectedProjectId), [data.Milestones, selectedProjectId])
 
-  const saveProgress = (milestone) => {
+  const saveProgress = async (milestone) => {
     const completion = Number(completionDraft[milestone.milestone_id] ?? milestone.completion_pct)
-    updateMilestone(milestone.milestone_id, { completion_pct: completion, status: completion === 0 ? 'Pending' : 'InProgress' })
-    setSavedMessage(`Progress updated for ${milestone.milestone_name}.`)
-    setTimeout(() => setSavedMessage(''), 2600)
+    try {
+      await updateMilestone(milestone.milestone_id, { completion_pct: completion, status: completion === 0 ? 'Pending' : 'InProgress' })
+      setSavedMessage(`Progress updated for ${milestone.milestone_name}.`)
+      setTimeout(() => setSavedMessage(''), 2600)
+    } catch (error) {
+      setSavedMessage(error.message)
+    }
+  }
+  const handleCertify = async (milestone) => {
+    const result = await certifyMilestone(milestone.milestone_id)
+    setSavedMessage(result ? `${milestone.milestone_name} certified.` : 'Milestone certification failed. Check project authority and milestone progress.')
   }
 
   return (
@@ -38,13 +55,18 @@ export default function ProjectsMilestones() {
           const use = budget.reduce((sum, item) => sum + item.spent_to_date + item.committed_amount, 0)
           const manager = data.Project_Managers.find((item) => item.manager_id === project.manager_id)
           const active = selectedProjectId === project.project_id
-          return <button key={project.project_id} onClick={() => setActiveProjectId(project.project_id)} className={`rounded-lg border bg-white p-5 text-left transition-colors duration-150 ${active ? 'border-blue-500 ring-2 ring-blue-100' : 'border-slate-200 hover:border-slate-300'}`}>
-            <div className="flex items-start justify-between gap-2"><div><p className="text-xs font-bold uppercase tracking-[.13em] text-slate-400">{project.client_name} · {project.project_id}</p><h3 className="mt-2 text-sm font-bold leading-5 text-ink">{project.project_name}</h3></div><Badge>{project.status}</Badge></div>
-            <p className="mt-2 flex items-center gap-1 text-xs text-slate-400"><MapPin size={11} />{project.location}</p>
-            <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-3"><span className="text-xs text-slate-400">Project manager</span><span className="text-xs font-semibold text-slate-600">{manager?.full_name || 'Unassigned'}</span></div>
-            <div className="mt-3 flex items-center justify-between text-xs"><span className="font-medium text-slate-500">Budget utilization</span><span className="font-bold text-slate-700">{formatMoney(use, true)} / {formatMoney(total, true)}</span></div>
-            <div className="mt-2"><ProgressBar value={total ? use / total * 100 : 0} color={use / (total || 1) > .9 ? 'bg-amber-500' : 'bg-navy'} /></div>
-            <div className="mt-3 flex justify-between text-[11px] text-slate-400"><span>Start {dateLabel(project.start_date)}</span><span>Target {dateLabel(project.end_date)}</span></div>
+          return <button key={project.project_id} onClick={() => setActiveProjectId(project.project_id)} className={`overflow-hidden rounded-xl border bg-white text-left shadow-sm transition-all duration-150 ${active ? 'border-blue-500 ring-2 ring-blue-100' : 'border-slate-200/80 hover:border-slate-300'}`}>
+            <div className="project-cover flex items-end justify-between gap-2 px-5 py-4 text-white">
+              <div className="min-w-0"><p className="truncate text-[11px] font-semibold uppercase tracking-[.12em] text-amber-200">{project.client_name}</p><h3 className="mt-0.5 truncate text-sm font-bold leading-5">{project.project_name}</h3></div>
+              <Badge>{project.status}</Badge>
+            </div>
+            <div className="p-5">
+              <p className="flex items-center gap-1 text-xs text-slate-500"><MapPin size={12} />{project.location}</p>
+              <div className="mt-3 flex items-center justify-between border-t border-slate-100 pt-3"><span className="text-xs text-slate-400">Project manager</span><span className="text-xs font-semibold text-slate-700">{manager?.full_name || 'Unassigned'}</span></div>
+              <div className="mt-2.5 flex items-center justify-between text-xs"><span className="font-medium text-slate-500">Budget utilization</span><span className="font-bold text-slate-700">{formatMoney(use, true)} / {formatMoney(total, true)}</span></div>
+              <div className="mt-2"><ProgressBar value={total ? use / total * 100 : 0} color={use / (total || 1) > .9 ? 'bg-amber-500' : 'bg-navy'} /></div>
+              <div className="mt-3 flex justify-between text-[11px] text-slate-400"><span>Start {dateLabel(project.start_date)}</span><span>Target {dateLabel(project.end_date)}</span></div>
+            </div>
           </button>
         })}
       </div>
@@ -73,7 +95,7 @@ export default function ProjectsMilestones() {
               </div>
               <div className="flex flex-row items-center justify-between gap-2 sm:flex-col sm:items-end sm:justify-center">
                 <div className="text-right"><p className="text-[11px] uppercase tracking-wide text-slate-400">Milestone value</p><p className="mt-1 text-xs font-bold text-slate-700">{formatMoney(milestone.milestone_value, true)}</p></div>
-                {milestone.status !== 'Certified' && <Button size="sm" variant="success" disabled={!canCertify || milestone.completion_pct < 100} title={!canCertify ? 'Certification requires a Manager or Director' : milestone.completion_pct < 100 ? 'Set completion to 100% before certifying' : 'Certify milestone'} onClick={() => certifyMilestone(milestone.milestone_id)}><ShieldCheck size={13} /> Certify</Button>}
+                {milestone.status !== 'Certified' && <Button size="sm" variant="success" disabled={!canCertify || milestone.completion_pct < 100} title={!canCertify ? 'Certification requires a Manager or Director' : milestone.completion_pct < 100 ? 'Set completion to 100% before certifying' : 'Certify milestone'} onClick={() => handleCertify(milestone)}><ShieldCheck size={13} /> Certify</Button>}
               </div>
             </div>
           })}

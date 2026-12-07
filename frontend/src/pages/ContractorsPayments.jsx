@@ -9,7 +9,7 @@ import PrintableVoucher from '../components/PrintableVoucher'
 const blankContract = { subcontractor_id: '', contract_value: '', retention_pct: 5, start_date: '', end_date: '', scope_of_work: '' }
 
 export default function ContractorsPayments() {
-  const { data, activeRole, activeProjectId, toggleBlacklist, addContract, addPaymentCertificate, updateCertificateStatus } = useBuildSync()
+  const { data, activeRole, activeProjectId, addContract, addPaymentCertificate, updateCertificateStatus } = useBuildSync()
   const [tab, setTab] = useState('contractors')
   const [showContractForm, setShowContractForm] = useState(false)
   const [contractDraft, setContractDraft] = useState(blankContract)
@@ -18,21 +18,22 @@ export default function ContractorsPayments() {
   const [voucherId, setVoucherId] = useState('')
   const [notice, setNotice] = useState('')
   const allProjectIds = activeProjectId === 'all' ? data.Projects.map((item) => item.project_id) : [activeProjectId]
+  const assignedSubcontractorId = data.Subcontractors[0]?.subcontractor_id
   const scopedContractIds = activeRole === 'Subcontractor'
-    ? data.Contracts.filter((contract) => contract.subcontractor_id === 'SC-001').map((contract) => contract.contract_id)
+    ? data.Contracts.filter((contract) => contract.subcontractor_id === assignedSubcontractorId).map((contract) => contract.contract_id)
     : data.Contracts.filter((contract) => allProjectIds.includes(contract.project_id)).map((contract) => contract.contract_id)
   const contracts = data.Contracts.filter((contract) => scopedContractIds.includes(contract.contract_id))
   const contractors = activeRole === 'Subcontractor'
-    ? data.Subcontractors.filter((item) => item.subcontractor_id === 'SC-001')
+    ? data.Subcontractors.filter((item) => item.subcontractor_id === assignedSubcontractorId)
     : data.Subcontractors
   const certificates = data.Payment_Certificates.filter((cert) => scopedContractIds.includes(cert.contract_id))
-  const selectedVoucher = data.Payment_Certificates.find((cert) => cert.certificate_id === voucherId)
+  const selectedVoucher = data.Payment_Certificates.find((cert) => cert.certificate_id === Number(voucherId))
   const voucherContract = selectedVoucher && data.Contracts.find((item) => item.contract_id === selectedVoucher.contract_id)
   const voucherMilestone = selectedVoucher && data.Milestones.find((item) => item.milestone_id === selectedVoucher.milestone_id)
   const voucherProject = voucherContract && data.Projects.find((item) => item.project_id === voucherContract.project_id)
   const voucherSubcontractor = voucherContract && data.Subcontractors.find((item) => item.subcontractor_id === voucherContract.subcontractor_id)
   const allowedToManage = ['Project Director', 'Project Manager'].includes(activeRole)
-  const selectedContractData = data.Contracts.find((item) => item.contract_id === selectedContract)
+  const selectedContractData = data.Contracts.find((item) => item.contract_id === Number(selectedContract))
   const certifiedMilestones = useMemo(() => selectedContractData ? data.Milestones.filter((item) =>
     item.project_id === selectedContractData.project_id && item.status === 'Certified',
   ) : [], [data.Milestones, selectedContractData])
@@ -41,15 +42,20 @@ export default function ContractorsPayments() {
     setContractDraft({ ...blankContract, subcontractor_id: data.Subcontractors.find((item) => !item.blacklist_flag)?.subcontractor_id || '' })
     setShowContractForm(true)
   }
-  const submitContract = (event) => {
+  const submitContract = async (event) => {
     event.preventDefault()
+    const projectId = activeProjectId === 'all' ? data.Projects[0]?.project_id : activeProjectId
+    if (!projectId) {
+      setNotice('Create or select a project before adding a contract.')
+      return
+    }
     const sub = data.Subcontractors.find((item) => item.subcontractor_id === contractDraft.subcontractor_id)
     if (sub?.blacklist_flag) {
       setNotice('Contract blocked: this subcontractor is currently blacklisted.')
       return
     }
-    const result = addContract({
-      project_id: activeProjectId === 'all' ? (data.Projects[0]?.project_id || 'PRJ-001') : activeProjectId,
+    const result = await addContract({
+      project_id: projectId,
       subcontractor_id: contractDraft.subcontractor_id,
       contract_value: Number(contractDraft.contract_value),
       retention_pct: Number(contractDraft.retention_pct),
@@ -65,18 +71,22 @@ export default function ContractorsPayments() {
     setShowContractForm(false)
     setNotice(`${result.contract.contract_id} created and added to the contracts register.`)
   }
-  const generateCertificate = (event) => {
+  const generateCertificate = async (event) => {
     event.preventDefault()
-    const contract = data.Contracts.find((item) => item.contract_id === selectedContract)
-    const milestone = data.Milestones.find((item) => item.milestone_id === selectedMilestone)
+    const contract = data.Contracts.find((item) => item.contract_id === Number(selectedContract))
+    const milestone = data.Milestones.find((item) => item.milestone_id === Number(selectedMilestone))
     if (!contract || !milestone || contract.status !== 'Active' || milestone.status !== 'Certified') return
-    const certificate = addPaymentCertificate(contract, milestone)
-    setNotice(`${certificate.certificate_id} drafted. Retention and net payment calculated.`)
-    setVoucherId(certificate.certificate_id)
+    try {
+      const certificate = await addPaymentCertificate(contract, milestone)
+      setNotice(`Certificate ${certificate.certificate_id} drafted. Retention and net payment calculated by SQL Server.`)
+      setVoucherId(certificate.certificate_id)
+    } catch (error) {
+      setNotice(error.message)
+    }
   }
-  const statusAction = (cert) => {
+  const statusAction = async (cert) => {
     const next = cert.payment_status === 'Draft' ? 'Approved' : 'Paid'
-    const success = updateCertificateStatus(cert.certificate_id, next)
+    const success = await updateCertificateStatus(cert.certificate_id, next)
     if (!success) setNotice(next === 'Paid' ? 'Only the Project Director can release payment.' : 'Only a Project Manager or Director can approve a certificate.')
     else setNotice(`${cert.certificate_id} advanced to ${next}.`)
   }
@@ -91,7 +101,7 @@ export default function ContractorsPayments() {
     <div className="space-y-6">
       <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
         <div><p className="text-sm font-medium text-slate-500">Commercial controls</p><h2 className="mt-1 text-xl font-bold tracking-tight text-ink">Contractors & payments</h2><p className="mt-1 text-sm leading-6 text-slate-600">Review subcontractor status, contract terms, retention, and payment certificates.</p></div>
-        {activeRole === 'Subcontractor' && <span className="inline-flex items-center gap-2 rounded-lg border border-blue-100 bg-blue-50 px-3 py-2 text-xs font-semibold text-blue-800"><LockKeyhole size={13} /> Scoped view · Apex Civil Works</span>}
+        {activeRole === 'Subcontractor' && <span className="inline-flex items-center gap-2 rounded-lg border border-blue-100 bg-blue-50 px-3 py-2 text-xs font-semibold text-blue-800"><LockKeyhole size={13} /> Scoped view · {contractors[0]?.company_name || 'Assigned subcontractor'}</span>}
       </div>
       {notice && <div role="status" className="flex items-center justify-between gap-3 rounded-xl border border-blue-100 bg-blue-50 px-4 py-3 text-xs font-medium text-blue-800"><span className="flex items-center gap-2"><CircleAlert size={14} />{notice}</span><button aria-label="Dismiss message" onClick={() => setNotice('')} className="text-blue-500">×</button></div>}
 
@@ -118,7 +128,7 @@ export default function ContractorsPayments() {
                 <div className="mt-3 flex items-center justify-between rounded-lg bg-slate-50 px-3 py-2.5"><span className="flex items-center gap-1 text-xs text-slate-500"><Star size={12} className="fill-amber-400 text-amber-400" />Performance score</span><span className="text-xs font-bold text-slate-700">{contractor.performance_score.toFixed(1)}<span className="ml-0.5 text-[11px] font-normal text-slate-400">/ 5.0</span></span></div>
                 <div className="mt-3 flex justify-between text-xs text-slate-400"><span>Contact</span><span className="font-medium text-slate-600">{contractor.contact_person}</span></div>
                 <div className="mt-1 flex justify-between text-xs text-slate-400"><span>Current contracts</span><span className="font-semibold text-slate-600">{contractorContracts.length}</span></div>
-                {activeRole !== 'Subcontractor' && <button onClick={() => toggleBlacklist(contractor.subcontractor_id)} disabled={!allowedToManage} className={`mt-4 w-full rounded-lg border px-3 py-2 text-xs font-semibold transition disabled:opacity-40 ${contractor.blacklist_flag ? 'border-emerald-200 text-emerald-700 hover:bg-emerald-50' : 'border-rose-200 text-rose-700 hover:bg-rose-50'}`}>{contractor.blacklist_flag ? 'Restore contractor eligibility' : 'Blacklist contractor'}</button>}
+                <p className="mt-4 border-t border-slate-100 pt-3 text-[11px] leading-5 text-slate-500">Eligibility is calculated from linked inspection findings in the database.</p>
               </div>
             })}
           </div>
@@ -164,7 +174,7 @@ export default function ContractorsPayments() {
                     <Value label={`Retention (${contract?.retention_pct}%)`} value={formatMoney(cert.retention_deducted, true)} tone="amber" />
                     <Value label="Net due" value={formatMoney(cert.net_payment_due, true)} tone="green" />
                   </div>
-                  <div className="mt-3 flex flex-wrap items-center justify-between gap-2"><p className="text-[11px] text-slate-400">Certified by {cert.certified_by}{cert.payment_date ? ` · Paid ${cert.payment_date}` : ''}</p>
+                  <div className="mt-3 flex flex-wrap items-center justify-between gap-2"><p className="text-[11px] text-slate-400">Certified by {cert.certified_by_name}</p>
                     {cert.payment_status !== 'Paid' && <Button size="sm" variant={cert.payment_status === 'Draft' ? 'primary' : 'success'} disabled={cert.payment_status === 'Draft' ? !allowedToManage : activeRole !== 'Project Director'} onClick={() => statusAction(cert)}>{cert.payment_status === 'Draft' ? <><BadgeCheck size={12} /> Approve</> : <><CircleDollarSign size={12} /> Mark paid</>}</Button>}
                   </div>
                 </div>
@@ -181,7 +191,7 @@ export default function ContractorsPayments() {
                 {selectedContractData && <div className="space-y-2 rounded-xl border border-slate-200 bg-white p-3.5">
                   <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Automatic calculation</p>
                   {selectedMilestone ? (() => {
-                    const milestone = data.Milestones.find((item) => item.milestone_id === selectedMilestone)
+                    const milestone = data.Milestones.find((item) => item.milestone_id === Number(selectedMilestone))
                     const gross = milestone?.milestone_value || 0
                     const retention = Math.round(gross * selectedContractData.retention_pct / 100)
                     return <><Value label="Gross certified" value={formatMoney(gross)} /><Value label={`Retention held · ${selectedContractData.retention_pct}%`} value={`− ${formatMoney(retention)}`} tone="amber" /><div className="border-t border-slate-100 pt-2"><Value label="Net payment due" value={formatMoney(gross - retention)} tone="green" /></div></>

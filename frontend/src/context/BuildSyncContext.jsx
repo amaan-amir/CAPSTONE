@@ -1,231 +1,282 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
-import { initialData, roles } from '../data/mockData'
+import { apiRequest } from '../data/api'
+import { roles } from '../data/appConfig'
 
-const STORAGE_KEY = 'buildsync-demo-v1'
 const BuildSyncContext = createContext(null)
+const tableRoutes = {
+  Project_Managers: 'project-managers',
+  Projects: 'projects',
+  Milestones: 'milestones',
+  Budget_Allocations: 'budget-allocations',
+  Subcontractors: 'subcontractors',
+  Contracts: 'contracts',
+  Site_Inspections: 'site-inspections',
+  Payment_Certificates: 'payment-certificates',
+  Suppliers: 'suppliers',
+  Purchase_Requests: 'purchase-requests',
+  Purchase_Orders: 'purchase-orders',
+}
+const idFields = {
+  Project_Managers: 'manager_id',
+  Projects: 'project_id',
+  Milestones: 'milestone_id',
+  Budget_Allocations: 'allocation_id',
+  Subcontractors: 'subcontractor_id',
+  Contracts: 'contract_id',
+  Site_Inspections: 'inspection_id',
+  Payment_Certificates: 'certificate_id',
+  Suppliers: 'supplier_id',
+  Purchase_Requests: 'request_id',
+  Purchase_Orders: 'po_id',
+}
 
-let idSequence = 0
-const makeId = (prefix) => `${prefix}-${Date.now().toString(36).toUpperCase()}${(++idSequence).toString(36).toUpperCase()}`
-const stamp = () => new Date().toISOString()
-
-function readSavedData() {
-  try {
-    const saved = localStorage.getItem(STORAGE_KEY)
-    if (!saved) return initialData
-    const parsed = JSON.parse(saved)
-    return Object.keys(initialData).every((key) => Array.isArray(parsed[key])) ? parsed : initialData
-  } catch (error) {
-    console.error('Unable to read BuildSync demo data from localStorage.', error)
-    return initialData
+function emptyData() {
+  return {
+    Project_Managers: [], Projects: [], Milestones: [], Budget_Allocations: [],
+    Subcontractors: [], Contracts: [], Site_Inspections: [], Payment_Certificates: [],
+    Suppliers: [], Purchase_Requests: [], Purchase_Orders: [], Audit_Logs: [],
   }
 }
 
-function audit(data, role, action, table, recordId, oldValue, newValue) {
-  const entry = {
-    log_id: makeId('LOG'),
-    action_timestamp: stamp(),
-    user_role: role,
-    action_type: action,
-    table_affected: table,
-    record_id_affected: recordId,
-    old_value: oldValue || '—',
-    new_value: newValue || '—',
-  }
-  return { ...data, Audit_Logs: [entry, ...data.Audit_Logs] }
+function normalizeProjectId(value) {
+  if (value === 'all') return 'all'
+  const parsed = Number(value)
+  return Number.isInteger(parsed) && parsed > 0 ? parsed : value
 }
 
 export function BuildSyncProvider({ children }) {
-  const [data, setData] = useState(readSavedData)
-  const [activeRole, setActiveRole] = useState(roles[0])
-  const [activeProjectId, setActiveProjectId] = useState('PRJ-001')
-
-  useEffect(() => {
+  const [data, setData] = useState(emptyData)
+  const [activeRole, setActiveRoleState] = useState(() => {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(data))
-    } catch (error) {
-      console.error('Unable to persist BuildSync demo data to localStorage.', error)
+      const saved = localStorage.getItem('buildsync-session')
+      return roles.includes(saved) ? saved : roles[0]
+    } catch {
+      return roles[0]
     }
-  }, [data])
+  })
+  const [activeProjectId, setActiveProjectIdState] = useState(1)
+  const [loading, setLoading] = useState(true)
+  const [loaded, setLoaded] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const [loadError, setLoadError] = useState('')
+  const [actionError, setActionError] = useState('')
 
-  const resetDemo = useCallback(() => {
-    setData(initialData)
-    try {
-      localStorage.removeItem(STORAGE_KEY)
-    } catch (error) {
-      console.error('Unable to clear BuildSync demo data from localStorage.', error)
-    }
+  const setActiveRole = useCallback((role) => {
+    if (roles.includes(role)) setActiveRoleState(role)
+  }, [])
+  const setActiveProjectId = useCallback((projectId) => {
+    setActiveProjectIdState(normalizeProjectId(projectId))
   }, [])
 
-  const createRecord = useCallback((table, record, idField, prefix) => {
-    const created = { ...record, [idField]: record[idField] || makeId(prefix) }
-    setData((current) => {
-      const withRecord = { ...current, [table]: [created, ...current[table]] }
-      return audit(withRecord, activeRole, 'INSERT', table, created[idField], '—', JSON.stringify(created))
-    })
-    return created
+  const refresh = useCallback(async () => {
+    setLoading(true)
+    try {
+      const result = await apiRequest('/bootstrap', { role: activeRole })
+      setData(result)
+      setLoaded(true)
+      setLoadError('')
+      setActiveProjectIdState((current) => {
+        const assignedId = result.Subcontractors[0]?.subcontractor_id
+        const visibleProjects = activeRole === 'Subcontractor'
+          ? result.Projects.filter((project) => result.Contracts.some(
+            (contract) => contract.subcontractor_id === assignedId && contract.project_id === project.project_id,
+          ))
+          : result.Projects
+        if (current === 'all' || visibleProjects.some((project) => project.project_id === current)) return current
+        return visibleProjects[0]?.project_id ?? 'all'
+      })
+      return result
+    } catch (error) {
+      setLoadError(error.message)
+      throw error
+    } finally {
+      setLoading(false)
+    }
   }, [activeRole])
 
-  const updateRecord = useCallback((table, idField, id, updates) => {
-    setData((current) => {
-      const previous = current[table].find((item) => item[idField] === id)
-      if (!previous) return current
-      const updated = { ...previous, ...updates }
-      const next = { ...current, [table]: current[table].map((item) => item[idField] === id ? updated : item) }
-      return audit(next, activeRole, 'UPDATE', table, id, JSON.stringify(previous), JSON.stringify(updated))
+  useEffect(() => {
+    refresh().catch(() => {})
+  }, [refresh])
+
+  const managerFor = useCallback((projectId, role = activeRole) => {
+    if (role === 'Project Director') {
+      return [...data.Project_Managers].sort(
+        (a, b) => Number(b.approval_authority_limit) - Number(a.approval_authority_limit),
+      )[0]
+    }
+    const project = data.Projects.find((item) => item.project_id === Number(projectId))
+      || data.Projects.find((item) => item.project_id === projectId)
+    return data.Project_Managers.find((item) => item.manager_id === project?.manager_id)
+      || data.Project_Managers[0]
+  }, [activeRole, data.Project_Managers, data.Projects])
+
+  const perform = useCallback(async (path, method, body) => {
+    setSaving(true)
+    setActionError('')
+    try {
+      const payload = await apiRequest(path, {
+        role: activeRole,
+        method,
+        ...(body ? { body: JSON.stringify(body) } : {}),
+      })
+      await refresh()
+      return payload.data
+    } catch (error) {
+      setActionError(error.message)
+      throw error
+    } finally {
+      setSaving(false)
+    }
+  }, [activeRole, refresh])
+
+  const createRequest = useCallback(async (request) => {
+    const actor = managerFor(request.project_id, 'Project Manager')
+    if (!actor) throw new Error('No project manager is configured for this project.')
+    return perform('/purchase-requests', 'POST', {
+      project_id: Number(request.project_id),
+      requested_by: actor.manager_id,
+      material_description: request.material_description,
+      estimated_cost: Number(request.estimated_cost),
+      urgency_level: request.urgency_level,
     })
-  }, [activeRole])
+  }, [managerFor, perform])
 
-  const createRequest = useCallback((request) => createRecord('Purchase_Requests', {
-    ...request, approval_status: 'Pending', approved_by: '', request_date: new Date().toISOString().slice(0, 10),
-  }, 'request_id', 'REQ'), [createRecord])
+  const approveRequest = useCallback(async (requestId) => {
+    const request = data.Purchase_Requests.find((item) => item.request_id === Number(requestId))
+      || data.Purchase_Requests.find((item) => item.request_id === requestId)
+    if (!request) return { ok: false, reason: 'Purchase request not found.' }
+    const manager = managerFor(request.project_id)
+    if (!manager) return { ok: false, reason: 'No project manager is configured for this project.' }
+    try {
+      await perform(`/purchase-requests/${request.request_id}/approve`, 'POST', { manager_id: manager.manager_id })
+      return { ok: true }
+    } catch (error) {
+      return { ok: false, escalation: /authority/i.test(error.message), reason: error.message }
+    }
+  }, [data.Purchase_Requests, managerFor, perform])
 
-  const approveRequest = useCallback((requestId) => {
-    const request = data.Purchase_Requests.find((item) => item.request_id === requestId)
-    if (!request || request.approval_status !== 'Pending') return { ok: false, reason: 'This request is no longer pending.' }
-    if (!['Project Manager', 'Project Director'].includes(activeRole)) {
-      return { ok: false, reason: 'Approval is restricted to Project Managers and Project Directors.' }
+  const rejectRequest = useCallback(async (requestId) => {
+    const request = data.Purchase_Requests.find((item) => item.request_id === Number(requestId))
+      || data.Purchase_Requests.find((item) => item.request_id === requestId)
+    if (!request) return { ok: false, reason: 'Purchase request not found.' }
+    const manager = managerFor(request.project_id)
+    if (!manager) return { ok: false, reason: 'No project manager is configured for this project.' }
+    try {
+      await perform(`/purchase-requests/${request.request_id}/reject`, 'POST', { manager_id: manager.manager_id })
+      return { ok: true }
+    } catch (error) {
+      return { ok: false, reason: error.message }
     }
-    const project = data.Projects.find((item) => item.project_id === request.project_id)
-    const manager = data.Project_Managers.find((item) => item.manager_id === project?.manager_id)
-    const authority = activeRole === 'Project Director' ? 500000000 : (manager?.approval_authority_limit || 0)
-    if (request.estimated_cost > authority) {
-      return {
-        ok: false,
-        escalation: true,
-        reason: `This request is above ${activeRole === 'Project Director' ? 'the Director' : manager?.full_name + "'s"} approval ceiling of ${formatMoney(authority)}. Escalate to a Project Director.`,
-      }
+  }, [data.Purchase_Requests, managerFor, perform])
+
+  const createPurchaseOrder = useCallback(async (request, supplier, quote) => {
+    try {
+      const po = await perform('/purchase-orders/issue', 'POST', {
+        request_id: Number(request.request_id),
+        supplier_id: Number(supplier.supplier_id),
+        allocation_id: Number(quote.allocationId),
+        quantity: Number(quote.quantity),
+        unit_price: Number(quote.unitPrice),
+        delivery_date: quote.deliveryDate || null,
+      })
+      return { ok: true, po }
+    } catch (error) {
+      return { ok: false, reason: error.message, budgetLock: /budget.*lock|allocation/i.test(error.message) }
     }
-    const allocation = data.Budget_Allocations.find((item) => item.project_id === request.project_id && item.cost_category === request.cost_category)
-    const remaining = allocation ? allocation.allocated_amount - allocation.spent_to_date - allocation.committed_amount : 0
-    if (!allocation || request.estimated_cost > remaining) {
-      return {
-        ok: false,
-        budgetLock: true,
-        reason: `Budget variance lock: ${formatMoney(remaining)} remains in ${request.cost_category}, but this request is ${formatMoney(request.estimated_cost)}.`,
-      }
+  }, [perform])
+
+  const advancePurchaseOrder = useCallback(async (poId, nextStatus, challan = '') => {
+    const changes = { po_status: nextStatus }
+    if (nextStatus === 'Delivered') {
+      changes.delivery_challan_no = challan
+      changes.actual_delivery_date = new Date().toISOString().slice(0, 10)
     }
-    updateRecord('Purchase_Requests', 'request_id', requestId, {
-      approval_status: 'Approved',
-      approved_by: activeRole === 'Project Director' ? 'Project Director' : manager?.full_name || 'Project Manager',
+    try {
+      await perform(`/purchase-orders/${poId}`, 'PUT', changes)
+      return { ok: true }
+    } catch (error) {
+      return { ok: false, reason: error.message }
+    }
+  }, [perform])
+
+  const updateRecord = useCallback(async (table, _idField, id, updates) => {
+    const route = tableRoutes[table]
+    if (!route) throw new Error(`Unsupported record type: ${table}.`)
+    const writable = { ...updates }
+    delete writable.variance
+    delete writable.total_po_value
+    delete writable.retention_deducted
+    delete writable.net_payment_due
+    delete writable.performance_score
+    delete writable.reliability_score
+    return perform(`/${route}/${id}`, 'PUT', writable)
+  }, [perform])
+
+  const updateMilestone = useCallback((id, updates) => updateRecord('Milestones', 'milestone_id', id, updates), [updateRecord])
+  const certifyMilestone = useCallback(async (id) => {
+    try {
+      await perform(`/milestones/${id}/certify`, 'POST', { actual_end: new Date().toISOString().slice(0, 10) })
+      return true
+    } catch {
+      return false
+    }
+  }, [perform])
+
+  const addPaymentCertificate = useCallback(async (contract, milestone) => {
+    const manager = managerFor(contract.project_id)
+    if (!manager) throw new Error('No certifying manager is configured for this project.')
+    return perform('/payment-certificates/generate', 'POST', {
+      contract_id: Number(contract.contract_id),
+      milestone_id: Number(milestone.milestone_id),
+      manager_id: Number(manager.manager_id),
     })
-    return { ok: true }
-  }, [activeRole, data, updateRecord])
+  }, [managerFor, perform])
 
-  const rejectRequest = useCallback((requestId) => {
-    if (!['Project Manager', 'Project Director'].includes(activeRole)) return false
-    updateRecord('Purchase_Requests', 'request_id', requestId, { approval_status: 'Rejected' })
-    return true
-  }, [activeRole, updateRecord])
-
-  const createPurchaseOrder = useCallback((request, supplier, quote) => {
-    const total = quote.quantity * quote.unitPrice
-    const allocation = data.Budget_Allocations.find((item) => item.project_id === request.project_id && item.cost_category === request.cost_category)
-    if (!allocation || total > allocation.allocated_amount - allocation.spent_to_date - allocation.committed_amount) {
-      return { ok: false, reason: 'Budget variance lock: the selected quote exceeds the remaining category allocation.' }
+  const updateCertificateStatus = useCallback(async (certificateId, status) => {
+    try {
+      await perform(`/payment-certificates/${certificateId}`, 'PUT', { payment_status: status })
+      return true
+    } catch {
+      return false
     }
-    const po = {
-      po_id: makeId('PO'), request_id: request.request_id, supplier_id: supplier.supplier_id,
-      project_id: request.project_id, quantity: quote.quantity, unit_price: quote.unitPrice,
-      total_po_value: total, delivery_challan_no: '', order_date: new Date().toISOString().slice(0, 10),
-      delivery_date: '', po_status: 'Issued',
+  }, [perform])
+
+  const addContract = useCallback(async (contract) => {
+    try {
+      const created = await perform('/contracts', 'POST', {
+        ...contract,
+        project_id: Number(contract.project_id),
+        subcontractor_id: Number(contract.subcontractor_id),
+      })
+      return { ok: true, contract: created }
+    } catch (error) {
+      return { ok: false, reason: error.message }
     }
-    setData((current) => {
-      const next = {
-        ...current,
-        Purchase_Orders: [po, ...current.Purchase_Orders],
-        Budget_Allocations: current.Budget_Allocations.map((item) => item.allocation_id === allocation.allocation_id
-          ? { ...item, committed_amount: item.committed_amount + total, variance: item.variance - total }
-          : item),
-        Purchase_Requests: current.Purchase_Requests.map((item) => item.request_id === request.request_id
-          ? { ...item, approval_status: 'Approved' }
-          : item),
-      }
-      const withPoLog = audit(next, activeRole, 'INSERT', 'Purchase_Orders', po.po_id, '—', JSON.stringify(po))
-      return audit(withPoLog, activeRole, 'UPDATE', 'Budget_Allocations', allocation.allocation_id,
-        JSON.stringify(allocation), JSON.stringify({ ...allocation, committed_amount: allocation.committed_amount + total }))
+  }, [perform])
+
+  const addInspection = useCallback(async (inspection) => {
+    return perform('/site-inspections', 'POST', {
+      ...inspection,
+      project_id: Number(inspection.project_id),
+      contract_id: inspection.contract_id ? Number(inspection.contract_id) : null,
     })
-    return { ok: true, po }
-  }, [activeRole, data])
+  }, [perform])
 
-  const advancePurchaseOrder = useCallback((poId, nextStatus, challan = '') => {
-    const po = data.Purchase_Orders.find((item) => item.po_id === poId)
-    if (!po) return { ok: false, reason: 'Purchase order not found.' }
-    const steps = ['Issued', 'Dispatched', 'Delivered', 'Paid']
-    if (steps.indexOf(nextStatus) !== steps.indexOf(po.po_status) + 1) return { ok: false, reason: 'Purchase order status must advance one step at a time.' }
-    const allocation = data.Budget_Allocations.find((item) => item.project_id === po.project_id &&
-      data.Purchase_Requests.find((request) => request.request_id === po.request_id)?.cost_category === item.cost_category)
-    const updated = {
-      ...po, po_status: nextStatus,
-      ...(nextStatus === 'Dispatched' ? { delivery_challan_no: challan || `DC-${new Date().getFullYear()}-${Date.now().toString().slice(-4)}` } : {}),
-      ...(nextStatus === 'Delivered' ? { delivery_date: new Date().toISOString().slice(0, 10) } : {}),
-    }
-    setData((current) => {
-      let next = { ...current, Purchase_Orders: current.Purchase_Orders.map((item) => item.po_id === poId ? updated : item) }
-      next = audit(next, activeRole, 'UPDATE', 'Purchase_Orders', poId, po.po_status, nextStatus)
-      if (nextStatus === 'Paid' && allocation) {
-        const revised = { ...allocation, committed_amount: allocation.committed_amount - po.total_po_value, spent_to_date: allocation.spent_to_date + po.total_po_value, variance: allocation.variance }
-        next = { ...next, Budget_Allocations: next.Budget_Allocations.map((item) => item.allocation_id === allocation.allocation_id ? revised : item) }
-        next = audit(next, activeRole, 'UPDATE', 'Budget_Allocations', allocation.allocation_id, JSON.stringify(allocation), JSON.stringify(revised))
-      }
-      return next
-    })
-    return { ok: true }
-  }, [activeRole, data])
-
-  const updateMilestone = useCallback((milestoneId, updates) => updateRecord('Milestones', 'milestone_id', milestoneId, updates), [updateRecord])
-  const certifyMilestone = useCallback((milestoneId) => {
-    if (!['Project Manager', 'Project Director'].includes(activeRole)) return false
-    const milestone = data.Milestones.find((item) => item.milestone_id === milestoneId)
-    if (!milestone || milestone.completion_pct < 100) return false
-    updateRecord('Milestones', 'milestone_id', milestoneId, { status: 'Certified', actual_end: new Date().toISOString().slice(0, 10) })
-    return true
-  }, [activeRole, data.Milestones, updateRecord])
-
-  const addPaymentCertificate = useCallback((contract, milestone) => {
-    const gross = milestone.milestone_value
-    const retention = Math.round(gross * contract.retention_pct / 100)
-    return createRecord('Payment_Certificates', {
-      contract_id: contract.contract_id, milestone_id: milestone.milestone_id,
-      certified_by: data.Project_Managers.find((item) => item.manager_id === data.Projects.find((p) => p.project_id === contract.project_id)?.manager_id)?.full_name || 'Project Director',
-      gross_amount: gross, retention_deducted: retention, net_payment_due: gross - retention,
-      certificate_date: new Date().toISOString().slice(0, 10), payment_date: '', payment_status: 'Draft',
-    }, 'certificate_id', 'PC')
-  }, [createRecord, data])
-
-  const updateCertificateStatus = useCallback((certificateId, status) => {
-    const cert = data.Payment_Certificates.find((item) => item.certificate_id === certificateId)
-    const sequence = ['Draft', 'Approved', 'Paid']
-    if (!cert || sequence.indexOf(status) !== sequence.indexOf(cert.payment_status) + 1) return false
-    if (status === 'Approved' && !['Project Manager', 'Project Director'].includes(activeRole)) return false
-    if (status === 'Paid' && activeRole !== 'Project Director') return false
-    updateRecord('Payment_Certificates', 'certificate_id', certificateId, {
-      payment_status: status, ...(status === 'Paid' ? { payment_date: new Date().toISOString().slice(0, 10) } : {}),
-    })
-    return true
-  }, [activeRole, data.Payment_Certificates, updateRecord])
-
-  const toggleBlacklist = useCallback((subcontractorId) => {
-    const contractor = data.Subcontractors.find((item) => item.subcontractor_id === subcontractorId)
-    if (contractor) updateRecord('Subcontractors', 'subcontractor_id', subcontractorId, { blacklist_flag: !contractor.blacklist_flag })
-  }, [data.Subcontractors, updateRecord])
-
-  const addContract = useCallback((contract) => {
-    const subcontractor = data.Subcontractors.find((item) => item.subcontractor_id === contract.subcontractor_id)
-    if (subcontractor?.blacklist_flag) return { ok: false, reason: 'Contract blocked: this subcontractor is currently blacklisted.' }
-    return { ok: true, contract: createRecord('Contracts', contract, 'contract_id', 'CT') }
-  }, [createRecord, data.Subcontractors])
-
-  const addInspection = useCallback((inspection) => createRecord('Site_Inspections', inspection, 'inspection_id', 'IN'), [createRecord])
+  const resetDemo = useCallback(() => refresh(), [refresh])
+  const clearActionError = useCallback(() => setActionError(''), [])
 
   const value = useMemo(() => ({
-    data, activeRole, setActiveRole, activeProjectId, setActiveProjectId, resetDemo,
+    data, loading, loaded, saving, loadError, actionError, clearActionError, refresh,
+    activeRole, setActiveRole, activeProjectId, setActiveProjectId, resetDemo,
     createRequest, approveRequest, rejectRequest, createPurchaseOrder, advancePurchaseOrder,
     updateMilestone, certifyMilestone, addPaymentCertificate, updateCertificateStatus,
-    toggleBlacklist, addContract, addInspection, updateRecord,
+    addContract, addInspection, updateRecord,
   }), [
-    data, activeRole, activeProjectId, resetDemo, createRequest, approveRequest, rejectRequest,
-    createPurchaseOrder, advancePurchaseOrder, updateMilestone, certifyMilestone, addPaymentCertificate,
-    updateCertificateStatus, toggleBlacklist, addContract, addInspection, updateRecord,
+    data, loading, loaded, saving, loadError, actionError, clearActionError, refresh,
+    activeRole, setActiveRole, activeProjectId, setActiveProjectId, resetDemo,
+    createRequest, approveRequest, rejectRequest, createPurchaseOrder, advancePurchaseOrder,
+    updateMilestone, certifyMilestone, addPaymentCertificate, updateCertificateStatus,
+    addContract, addInspection, updateRecord,
   ])
   return <BuildSyncContext.Provider value={value}>{children}</BuildSyncContext.Provider>
 }
@@ -237,9 +288,10 @@ export function useBuildSync() {
 }
 
 export function formatMoney(value, compact = false) {
+  const amount = Number(value) || 0
   if (compact) {
-    if (Math.abs(value) >= 1000000000) return `PKR ${(value / 1000000000).toFixed(1)}B`
-    if (Math.abs(value) >= 1000000) return `PKR ${(value / 1000000).toFixed(value >= 10000000 ? 0 : 1)}M`
+    if (Math.abs(amount) >= 1000000000) return `PKR ${(amount / 1000000000).toFixed(1)}B`
+    if (Math.abs(amount) >= 1000000) return `PKR ${(amount / 1000000).toFixed(amount >= 10000000 ? 0 : 1)}M`
   }
-  return `PKR ${new Intl.NumberFormat('en-PK', { maximumFractionDigits: 0 }).format(value || 0)}`
+  return `PKR ${new Intl.NumberFormat('en-PK', { maximumFractionDigits: 0 }).format(amount)}`
 }

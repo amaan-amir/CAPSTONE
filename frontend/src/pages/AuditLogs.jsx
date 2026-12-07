@@ -27,7 +27,7 @@ export default function AuditLogs() {
     <div className="space-y-6">
       <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
         <div><p className="text-xs font-medium text-slate-500">Governance & accountability</p><h2 className="mt-1 text-xl font-extrabold tracking-tight text-ink">Immutable audit trail</h2><p className="mt-1 text-xs text-slate-500">Every create, update, approval, rejection and status transition is recorded automatically.</p></div>
-        <span className="inline-flex items-center gap-2 rounded-lg border border-emerald-100 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-700"><ShieldCheck size={14} /> Append-only · local demo log</span>
+        <span className="inline-flex items-center gap-2 rounded-lg border border-emerald-100 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-700"><ShieldCheck size={14} /> Append-only · database trigger log</span>
       </div>
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <Metric label="Total audit events" value={logs.length} />
@@ -63,7 +63,7 @@ export default function AuditLogs() {
           </table>
           {!filtered.length && <div className="px-6 py-12 text-center"><Filter className="mx-auto text-slate-300" size={24} /><p className="mt-2 text-xs text-slate-500">No audit entries match the selected filters.</p></div>}
         </div>
-        <div className="border-t border-slate-100 bg-slate-50/70 px-5 py-3 text-[11px] leading-4 text-slate-400 sm:px-6">Audit events are appended by the client-side transaction context. Project view: {activeProjectId === 'all' ? 'All projects' : data.Projects.find((item) => item.project_id === activeProjectId)?.project_name}. Audit events remain global and are not filtered by active project.</div>
+        <div className="border-t border-slate-100 bg-slate-50/70 px-5 py-3 text-[11px] leading-4 text-slate-400 sm:px-6">Audit events are written by database triggers and remain global. Current project view: {activeProjectId === 'all' ? 'All projects' : data.Projects.find((item) => item.project_id === activeProjectId)?.project_name}.</div>
       </Panel>
     </div>
   )

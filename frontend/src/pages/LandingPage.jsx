@@ -17,9 +17,9 @@ export default function LandingPage({ onSignIn }) {
     <div className="min-h-screen bg-white text-ink">
       <header className="border-b border-slate-200">
         <nav aria-label="Main navigation" className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-5 py-4 sm:px-8">
-          <a href="#home" aria-label="BuildSync home" className="flex items-center gap-2.5">
-            <span className="grid h-9 w-9 place-items-center rounded-lg bg-coral text-sm font-black text-white">B</span>
-            <span className="text-lg font-bold tracking-tight text-[#1A365D]">Build<span className="text-navy">Sync</span></span>
+          <a href="#home" aria-label="CAPSTONE home" className="flex items-center gap-2.5">
+            <span className="grid h-9 w-9 place-items-center rounded-lg bg-coral text-sm font-black text-white">C</span>
+            <span className="text-lg font-bold tracking-tight text-[#1A365D]">CAP<span className="text-navy">STONE</span></span>
           </a>
           <div className="hidden items-center gap-8 md:flex">
             <a href="#platform" className="text-sm font-medium text-slate-600 transition-colors duration-150 hover:text-navy">Platform</a>
@@ -28,7 +28,7 @@ export default function LandingPage({ onSignIn }) {
           </div>
           <div className="flex items-center gap-3">
             <button onClick={onSignIn} className="hidden rounded-lg px-3 py-2 text-sm font-semibold text-slate-700 transition-colors duration-150 hover:text-navy sm:inline-flex">Sign in</button>
-            <button onClick={onSignIn} className="inline-flex items-center gap-2 rounded-lg bg-coral px-4 py-2.5 text-sm font-semibold text-white transition-colors duration-150 hover:bg-coral-dark">Open demo <ArrowRight size={15} /></button>
+            <button onClick={onSignIn} className="inline-flex items-center gap-2 rounded-lg bg-coral px-4 py-2.5 text-sm font-semibold text-white transition-colors duration-150 hover:bg-coral-dark">Open workspace <ArrowRight size={15} /></button>
           </div>
         </nav>
       </header>
@@ -38,19 +38,19 @@ export default function LandingPage({ onSignIn }) {
           <div className="max-w-xl">
             <p className="mb-5 inline-flex items-center gap-2 text-xs font-bold uppercase tracking-[.15em] text-navy"><span className="h-px w-7 bg-coral" /> Construction project control</p>
             <h1 className="text-4xl font-bold leading-[1.08] tracking-[-.04em] text-[#172B3A] sm:text-5xl lg:text-[56px]">Keep projects, procurement, and payments on track.</h1>
-            <p className="mt-6 max-w-lg text-base leading-7 text-slate-600">BuildSync gives project teams one place to manage budgets, site requests, supplier orders, milestones, and subcontractor payments.</p>
+            <p className="mt-6 max-w-lg text-base leading-7 text-slate-600">CAPSTONE gives project teams one place to manage budgets, site requests, supplier orders, milestones, and subcontractor payments.</p>
             <div className="mt-8 flex flex-wrap items-center gap-3">
-              <button onClick={onSignIn} className="inline-flex h-12 items-center gap-2 rounded-lg bg-coral px-5 text-sm font-semibold text-white transition-colors duration-150 hover:bg-coral-dark">Enter the demo <ArrowRight size={16} /></button>
+              <button onClick={onSignIn} className="inline-flex h-12 items-center gap-2 rounded-lg bg-coral px-5 text-sm font-semibold text-white transition-colors duration-150 hover:bg-coral-dark">Open workspace <ArrowRight size={16} /></button>
               <a href="#workflow" className="inline-flex h-12 items-center rounded-lg border border-slate-300 px-5 text-sm font-semibold text-slate-700 transition-colors duration-150 hover:border-navy hover:text-navy">See how it works</a>
             </div>
-            <p className="mt-5 text-xs leading-5 text-slate-500">Frontend prototype · Demo records stay in this browser</p>
+            <p className="mt-5 text-xs leading-5 text-slate-500">Project records load from the CAPSTONE SQL Server database.</p>
           </div>
 
           <div className="relative min-w-0">
             <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
               <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3 sm:px-5">
                 <div className="flex items-center gap-2"><span className="h-2 w-2 rounded-full bg-emerald-500" /><span className="text-xs font-semibold text-slate-600">Project overview</span></div>
-                <span className="rounded-md border border-slate-200 px-2.5 py-1 text-[11px] font-medium text-slate-600">{project?.client_name} · Active</span>
+                <span className="rounded-md border border-slate-200 px-2.5 py-1 text-[11px] font-medium text-slate-600">{project ? `${project.client_name} · ${project.status}` : 'Portfolio'}</span>
               </div>
               <div className="p-4 sm:p-6">
                 <div className="flex flex-wrap items-start justify-between gap-3">
@@ -81,7 +81,7 @@ export default function LandingPage({ onSignIn }) {
                 </div>
               </div>
             </div>
-            <div className="mt-3 flex items-center justify-between text-[11px] text-slate-500"><span>Live preview from the BuildSync demo data</span><span>01 / Project controls</span></div>
+            <div className="mt-3 flex items-center justify-between text-[11px] text-slate-500"><span>Live project preview</span><span>01 / Project controls</span></div>
           </div>
         </section>
 
@@ -93,7 +93,7 @@ export default function LandingPage({ onSignIn }) {
               <p className="mt-4 text-base leading-7 text-slate-600">Keep each handoff visible, from the first material request to a signed delivery challan.</p>
             </div>
             <div className="grid gap-0 sm:grid-cols-3">
-              <WorkflowStep number="01" title="Raise a request" description="Site engineers submit material needs against a project budget category." icon={ClipboardList} />
+              <WorkflowStep number="01" title="Raise a request" description="Site engineers describe material needs; procurement assigns the project budget category." icon={ClipboardList} />
               <WorkflowStep number="02" title="Review and compare" description="Managers check authority and available variance; procurement compares supplier quotes." icon={BadgeDollarSign} />
               <WorkflowStep number="03" title="Track delivery" description="Issue purchase orders, record challans, and update delivery status." icon={Truck} />
             </div>
@@ -105,7 +105,7 @@ export default function LandingPage({ onSignIn }) {
             <p className="text-xs font-bold uppercase tracking-[.14em] text-navy">One project workspace</p>
             <h2 className="mt-3 text-3xl font-bold leading-tight tracking-tight text-ink">Keep commercial and site teams aligned.</h2>
             <p className="mt-4 text-base leading-7 text-slate-600">The same project record connects budget commitments, contractor work, certified milestones, and field inspections.</p>
-            <button onClick={onSignIn} className="mt-6 inline-flex items-center gap-2 text-sm font-semibold text-navy transition-colors duration-150 hover:text-teal-900">Explore the demo <ArrowRight size={15} /></button>
+            <button onClick={onSignIn} className="mt-6 inline-flex items-center gap-2 text-sm font-semibold text-navy transition-colors duration-150 hover:text-teal-900">Explore the workspace <ArrowRight size={15} /></button>
           </div>
           <div className="divide-y divide-slate-200 border-y border-slate-200">
             <FeatureRow icon={BadgeDollarSign} title="Budget and commitments" description="See allocated, spent, committed, and remaining amounts before approving a request." />
@@ -116,25 +116,25 @@ export default function LandingPage({ onSignIn }) {
 
         <section id="controls" className="bg-[#1A365D] text-white">
           <div className="mx-auto grid max-w-7xl gap-8 px-5 py-14 sm:px-8 sm:py-16 lg:grid-cols-[1fr_auto] lg:items-center">
-            <div className="max-w-2xl"><p className="text-xs font-bold uppercase tracking-[.14em] text-teal-200">Project controls</p><h2 className="mt-3 text-3xl font-bold leading-tight tracking-tight">Give every approval a clear trail.</h2><p className="mt-4 text-base leading-7 text-slate-200">BuildSync records changes to requests, purchase orders, budgets, inspections, milestones, and payment certificates in an append-only activity view.</p></div>
+            <div className="max-w-2xl"><p className="text-xs font-bold uppercase tracking-[.14em] text-teal-200">Project controls</p><h2 className="mt-3 text-3xl font-bold leading-tight tracking-tight">Give every approval a clear trail.</h2><p className="mt-4 text-base leading-7 text-slate-200">CAPSTONE records changes to requests, purchase orders, budgets, inspections, milestones, and payment certificates in an append-only activity view.</p></div>
             <button onClick={onSignIn} className="inline-flex h-12 items-center justify-center gap-2 rounded-lg bg-coral px-5 text-sm font-semibold text-white transition-colors duration-150 hover:bg-coral-dark">View the workspace <ArrowRight size={16} /></button>
           </div>
         </section>
 
         <section className="mx-auto flex max-w-7xl flex-col items-start justify-between gap-6 px-5 py-14 sm:px-8 sm:py-16 md:flex-row md:items-center">
-          <div><h2 className="text-2xl font-bold tracking-tight text-ink sm:text-3xl">See BuildSync with project demo data.</h2><p className="mt-2 text-base leading-7 text-slate-600">No account setup is needed for this browser-only prototype.</p></div>
-          <button onClick={onSignIn} className="inline-flex h-12 shrink-0 items-center gap-2 rounded-lg bg-coral px-5 text-sm font-semibold text-white transition-colors duration-150 hover:bg-coral-dark">Sign in to the demo <ArrowRight size={16} /></button>
+          <div><h2 className="text-2xl font-bold tracking-tight text-ink sm:text-3xl">Review project controls in one place.</h2><p className="mt-2 text-base leading-7 text-slate-600">Sign in with Admin or User access to open the connected project workspace.</p></div>
+          <button onClick={onSignIn} className="inline-flex h-12 shrink-0 items-center gap-2 rounded-lg bg-coral px-5 text-sm font-semibold text-white transition-colors duration-150 hover:bg-coral-dark">Sign in to workspace <ArrowRight size={16} /></button>
         </section>
       </main>
 
       <footer className="border-t border-slate-200 bg-[#F2F4F3]">
         <div className="mx-auto grid max-w-7xl gap-10 px-5 py-10 sm:px-8 md:grid-cols-[1.5fr_1fr_1fr_1fr]">
-          <div><a href="#home" className="text-lg font-bold tracking-tight text-[#1A365D]">Build<span className="text-navy">Sync</span></a><p className="mt-3 max-w-xs text-sm leading-6 text-slate-600">Procurement and contractor controls for construction project teams.</p></div>
-          <FooterColumn title="Product" links={[['Overview', '#platform'], ['Budget controls', '#controls'], ['Demo workspace', '#home']]} onSignIn={onSignIn} />
+          <div><a href="#home" className="text-lg font-bold tracking-tight text-[#1A365D]">CAP<span className="text-navy">STONE</span></a><p className="mt-3 max-w-xs text-sm leading-6 text-slate-600">Procurement and contractor controls for construction project teams.</p></div>
+          <FooterColumn title="Product" links={[['Overview', '#platform'], ['Budget controls', '#controls'], ['Workspace', '#home']]} onSignIn={onSignIn} />
           <FooterColumn title="Workflows" links={[['Purchase requests', '#workflow'], ['Supplier orders', '#workflow'], ['Milestones & payments', '#platform']]} onSignIn={onSignIn} />
-          <div><p className="text-sm font-semibold text-slate-800">Prototype</p><p className="mt-3 text-sm leading-6 text-slate-600">Demo data stays in your browser. This prototype does not send information to a server.</p></div>
+          <div><p className="text-sm font-semibold text-slate-800">System access</p><p className="mt-3 text-sm leading-6 text-slate-600">Project records load directly from Microsoft SQL Server with role-scoped controls.</p></div>
         </div>
-        <div className="border-t border-slate-200"><div className="mx-auto flex max-w-7xl flex-col gap-2 px-5 py-4 text-xs text-slate-500 sm:px-8 sm:flex-row sm:justify-between"><span>© BuildSync · Construction project controls</span><button onClick={onSignIn} className="self-start font-medium text-navy hover:text-teal-900">Sign in</button></div></div>
+        <div className="border-t border-slate-200"><div className="mx-auto flex max-w-7xl flex-col gap-2 px-5 py-4 text-xs text-slate-500 sm:px-8 sm:flex-row sm:justify-between"><span>© CAPSTONE · Construction project controls</span><button onClick={onSignIn} className="self-start font-medium text-navy hover:text-teal-900">Sign in</button></div></div>
       </footer>
     </div>
   )

@@ -49,18 +49,20 @@ export default function Dashboard({ setActivePage }) {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
-        <div><p className="text-sm font-medium text-slate-500">Project portfolio</p><h2 className="mt-1 text-xl font-bold tracking-tight text-ink">Project delivery overview</h2><p className="mt-1 text-sm leading-6 text-slate-600">Progress, open requests, safety findings, and retention for the selected view.</p></div>
-        <button onClick={() => setActivePage('procurement')} className="inline-flex items-center justify-center gap-2 rounded-lg bg-coral px-4 py-2.5 text-sm font-semibold text-white transition-colors duration-150 hover:bg-coral-dark"><Boxes size={15} /> Create purchase request <ArrowRight size={14} /></button>
+      <div className="dashboard-banner flex flex-col justify-between gap-4 rounded-xl p-6 text-white shadow-sm sm:flex-row sm:items-center">
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-[.14em] text-amber-300">Project portfolio</p>
+          <h2 className="mt-1 text-2xl font-bold tracking-tight">Project delivery overview</h2>
+          <p className="mt-1 text-sm text-slate-200">Budget utilization, open demand lists, and site HSE status at a glance.</p>
+        </div>
+        <button onClick={() => setActivePage('procurement')} className="inline-flex shrink-0 items-center justify-center gap-2 rounded-lg bg-coral px-5 py-2.5 text-sm font-semibold text-white transition-colors duration-150 hover:bg-coral-dark"><Boxes size={15} /> Create purchase request <ArrowRight size={14} /></button>
       </div>
 
-      <div className="grid grid-cols-2 gap-3 xl:grid-cols-3 2xl:grid-cols-6">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <KpiCard label="Active projects" value={activeCount} note={`${projects.length} in current view`} icon={FolderKanban} tone="blue" />
-        <KpiCard label="Total allocated" value={formatMoney(allocated, true)} note="Approved budget envelope" icon={CircleDollarSign} tone="slate" />
-        <KpiCard label="Committed budget" value={formatMoney(committed, true)} note={`${allocated ? Math.round((spent + committed) / allocated * 100) : 0}% utilized incl. spend`} icon={BadgeDollarSign} tone="amber" />
-        <KpiCard label="Pending demand lists" value={pendingRequests} note="Awaiting manager review" icon={ClipboardCheck} tone={pendingRequests ? 'amber' : 'emerald'} />
-        <KpiCard label="Open HSE violations" value={openViolations} note="Reinspection required" icon={ShieldAlert} tone={openViolations ? 'rose' : 'emerald'} />
-        <KpiCard label="Retention held" value={formatMoney(retention, true)} note="Across payment certificates" icon={HardHat} tone="blue" />
+        <KpiCard label="Committed & spent" value={formatMoney(spent + committed, true)} note={`${allocated ? Math.round((spent + committed) / allocated * 100) : 0}% of ${formatMoney(allocated, true)} allocated`} icon={BadgeDollarSign} tone="amber" />
+        <KpiCard label="Pending requests" value={pendingRequests} note="Awaiting manager review" icon={ClipboardCheck} tone={pendingRequests ? 'amber' : 'emerald'} />
+        <KpiCard label="Open HSE violations" value={openViolations} note={`${formatMoney(retention, true)} retention held`} icon={ShieldAlert} tone={openViolations ? 'rose' : 'emerald'} />
       </div>
 
       <div className="grid gap-5 xl:grid-cols-[1.55fr_1fr]">
@@ -83,12 +85,6 @@ export default function Dashboard({ setActivePage }) {
                 <div className="mt-1.5 flex justify-between text-[11px] text-slate-400"><span>Spent {formatMoney(item.spent, true)} · Committed {formatMoney(item.committed, true)}</span><span className={item.variance / (item.allocated || 1) < .1 ? 'font-semibold text-rose-600' : ''}>{formatMoney(item.variance, true)} available</span></div>
               </div>
             })}
-          </div>
-          <div className="mt-5 grid grid-cols-2 border-t border-slate-100 pt-3 sm:grid-cols-4">
-            {categoryTotals.map((item, index) => <div key={item.category} className={`px-3 py-2.5 ${index > 0 ? 'sm:border-l sm:border-slate-100' : ''}`}>
-              <div className="mb-1.5 flex items-center justify-between gap-2"><p className="text-xs font-semibold text-slate-600">{item.category}</p><p className="text-xs font-bold text-slate-500">{Math.round(item.allocated / barMax * 100)}%<span className="ml-1 font-normal text-slate-500">of largest category</span></p></div>
-              <ProgressBar value={item.allocated / barMax * 100} color="bg-blue-400" height="h-1" />
-            </div>)}
           </div>
         </Panel>
 
@@ -143,7 +139,6 @@ export default function Dashboard({ setActivePage }) {
             </div>)}
             {requests.length === 0 && <p className="py-6 text-center text-xs text-slate-400">No demand lists for this project.</p>}
           </div>
-          <div className="mt-4 rounded-lg border border-amber-100 bg-amber-50/70 p-3"><p className="flex items-center gap-2 text-xs font-semibold text-amber-800"><AlertTriangle size={13} /> {pendingRequests} list{pendingRequests === 1 ? '' : 's'} need manager review</p></div>
         </Panel>
       </div>
     </div>

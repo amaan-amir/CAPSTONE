@@ -10,7 +10,7 @@ const ratings = ['Pass', 'Conditional', 'Fail']
 
 export default function BudgetInspections() {
   const { data, activeRole, activeProjectId, addInspection, updateRecord } = useBuildSync()
-  const [form, setForm] = useState({ inspection_type: 'Safety', violations_found: 0, overall_rating: 'Pass', reinspection_required: false })
+  const [form, setForm] = useState({ contract_id: '', inspection_type: 'Safety', violations_found: 0, overall_rating: 'Pass', reinspection_required: false })
   const [notice, setNotice] = useState('')
   const [allocationToEdit, setAllocationToEdit] = useState(null)
   const [newAllocation, setNewAllocation] = useState('')
@@ -18,6 +18,8 @@ export default function BudgetInspections() {
   const allocations = useMemo(() => data.Budget_Allocations.filter((item) => projectIds.includes(item.project_id)), [data.Budget_Allocations, activeProjectId])
   const inspections = data.Site_Inspections.filter((item) => projectIds.includes(item.project_id))
   const projects = data.Projects.filter((item) => projectIds.includes(item.project_id))
+  const inspectionProjectId = activeProjectId === 'all' ? projects[0]?.project_id : activeProjectId
+  const projectContracts = data.Contracts.filter((item) => item.project_id === inspectionProjectId)
   const allocated = allocations.reduce((sum, item) => sum + item.allocated_amount, 0)
   const spent = allocations.reduce((sum, item) => sum + item.spent_to_date, 0)
   const committed = allocations.reduce((sum, item) => sum + item.committed_amount, 0)
@@ -26,24 +28,33 @@ export default function BudgetInspections() {
   const canEditBudget = activeRole === 'Project Director'
   const canInspect = ['Site Engineer', 'Project Manager', 'Project Director'].includes(activeRole)
 
-  const submitInspection = (event) => {
+  const submitInspection = async (event) => {
     event.preventDefault()
     if (!canInspect) return
-    const projectId = activeProjectId === 'all' ? (projects[0]?.project_id || 'PRJ-001') : activeProjectId
+    const projectId = activeProjectId === 'all' ? projects[0]?.project_id : activeProjectId
+    if (!projects.length || !projectId) {
+      setNotice('Create or select a project before recording an inspection.')
+      return
+    }
     const fail = form.overall_rating === 'Fail'
-    addInspection({
-      project_id: projectId,
-      inspector_name: activeRole === 'Site Engineer' ? 'Site Engineer' : activeRole,
-      inspection_date: new Date().toISOString().slice(0, 10),
-      inspection_type: form.inspection_type,
-      violations_found: Number(form.violations_found),
-      overall_rating: form.overall_rating,
-      reinspection_required: fail || Boolean(form.reinspection_required),
-    })
-    setNotice(fail ? 'STOP-WORK ALERT logged. Reinspection is required before work resumes.' : 'Inspection recorded and audit logged.')
-    setForm({ inspection_type: 'Safety', violations_found: 0, overall_rating: 'Pass', reinspection_required: false })
+    try {
+      await addInspection({
+        project_id: projectId,
+        contract_id: form.contract_id || null,
+        inspector_name: activeRole === 'Site Engineer' ? 'Site Engineer' : activeRole,
+        inspection_date: new Date().toISOString().slice(0, 10),
+        inspection_type: form.inspection_type,
+        violations_found: Number(form.violations_found),
+        overall_rating: form.overall_rating,
+        reinspection_required: fail || Boolean(form.reinspection_required),
+      })
+      setNotice(fail ? 'STOP-WORK ALERT logged. Reinspection is required before work resumes.' : 'Inspection recorded and audit logged.')
+      setForm({ contract_id: '', inspection_type: 'Safety', violations_found: 0, overall_rating: 'Pass', reinspection_required: false })
+    } catch (error) {
+      setNotice(error.message)
+    }
   }
-  const saveAllocation = (event) => {
+  const saveAllocation = async (event) => {
     event.preventDefault()
     if (!allocationToEdit || !canEditBudget) return
     const amount = Number(newAllocation)
@@ -51,12 +62,13 @@ export default function BudgetInspections() {
       setNotice('Allocation cannot be set below spent plus committed value.')
       return
     }
-    updateRecord('Budget_Allocations', 'allocation_id', allocationToEdit.allocation_id, {
-      allocated_amount: amount,
-      variance: amount - allocationToEdit.spent_to_date - allocationToEdit.committed_amount,
-    })
-    setAllocationToEdit(null)
-    setNotice('Allocation adjusted. Budget variance has been recalculated and audited.')
+    try {
+      await updateRecord('Budget_Allocations', 'allocation_id', allocationToEdit.allocation_id, { allocated_amount: amount })
+      setAllocationToEdit(null)
+      setNotice('Allocation adjusted. Budget variance has been recalculated and audited.')
+    } catch (error) {
+      setNotice(error.message)
+    }
   }
   const openAllocationEditor = (item) => {
     setAllocationToEdit(item)
@@ -113,6 +125,7 @@ export default function BudgetInspections() {
         <Panel className="p-5 sm:p-6">
           <SectionHeading eyebrow="Daily site control" title="Log an inspection" icon={ClipboardCheck} />
           {canInspect ? <form onSubmit={submitInspection} className="space-y-3">
+            <FormRow label="Related contract (optional)"><select className={inputClass} value={form.contract_id} onChange={(event) => setForm({ ...form, contract_id: event.target.value })}><option value="">Unassigned / whole project</option>{projectContracts.map((item) => <option key={item.contract_id} value={item.contract_id}>{item.contract_id} · {item.subcontractor_name}</option>)}</select></FormRow>
             <FormRow label="Inspection type"><select className={inputClass} value={form.inspection_type} onChange={(event) => setForm({ ...form, inspection_type: event.target.value })}>{inspectionTypes.map((item) => <option key={item}>{item}</option>)}</select></FormRow>
             <div className="grid grid-cols-2 gap-3">
               <FormRow label="Violations found"><input type="number" min="0" required value={form.violations_found} onChange={(event) => setForm({ ...form, violations_found: event.target.value })} className={inputClass} /></FormRow>
