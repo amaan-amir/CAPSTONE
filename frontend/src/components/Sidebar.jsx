@@ -1,29 +1,26 @@
 import {
   ChartNoAxesCombined, FileBarChart2, HardHat, LayoutDashboard, Menu, PackageSearch, PanelsTopLeft, RotateCcw, ScrollText,
-  X,
+  Users, X,
 } from 'lucide-react'
 import { navigation } from '../data/appConfig'
 import { useBuildSync } from '../context/BuildSyncContext'
 
-const icons = { LayoutDashboard, PanelsTopLeft, PackageSearch, HardHat, ChartNoAxesCombined, FileBarChart2, ScrollText }
+const icons = { Users, LayoutDashboard, PanelsTopLeft, PackageSearch, HardHat, ChartNoAxesCombined, FileBarChart2, ScrollText }
 
 export default function Sidebar({ activePage, setActivePage, collapsed, setCollapsed, mobileOpen, setMobileOpen, onReset }) {
-  const { data, activeRole } = useBuildSync()
-  const pendingCount = data.Purchase_Requests.filter((item) => item.approval_status === 'Pending').length
-  const visibleNavigation = activeRole === 'Subcontractor'
-    ? navigation.filter((item) => ['projects', 'contractors'].includes(item.id))
-    : navigation
+  const { activeRole } = useBuildSync()
+  const visibleNavigation = navigation(activeRole)
   const groups = [...new Set(visibleNavigation.map((item) => item.group))]
   return (
     <>
       {mobileOpen && <button aria-label="Close navigation" onClick={() => setMobileOpen(false)} className="fixed inset-0 z-30 bg-slate-950/40 lg:hidden" />}
-      <aside className={`fixed inset-y-0 left-0 z-40 flex flex-col bg-[#1A365D] text-white transition-all duration-150 lg:static lg:z-auto ${mobileOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'} ${collapsed ? 'w-[76px]' : 'w-[258px]'}`}>
+      <aside className={`fixed inset-y-0 left-0 z-40 flex flex-col bg-navy text-white transition-all duration-150 lg:sticky lg:top-0 lg:h-screen lg:z-auto shrink-0 ${mobileOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'} ${collapsed ? 'w-[76px]' : 'w-[252px]'}`}>
         <div className={`flex h-[76px] items-center border-b border-white/10 ${collapsed ? 'justify-center px-3' : 'justify-between px-5'}`}>
           <button className="flex items-center gap-3 text-left" onClick={() => setActivePage('overview')} aria-label="CAPSTONE home">
             <span className="grid h-9 w-9 place-items-center rounded-lg bg-coral text-white">
-              <span className="text-[17px] font-black tracking-tighter">C</span>
+              <span className="text-xl font-black tracking-tighter"><HardHat aria-hidden="true" size={22} strokeWidth={2.2} /></span>
             </span>
-            {!collapsed && <span className="leading-tight"><span className="block text-[16px] font-extrabold tracking-wide">CAP<span className="text-teal-200">STONE</span></span><span className="mt-0.5 block text-[11px] font-semibold uppercase tracking-[.14em] text-slate-400">Project controls</span></span>}
+            {!collapsed && <span className="leading-tight"><span className="block text-base font-extrabold tracking-wide">CAP<span className="brand-suffix">STONE</span></span><span className="mt-0.5 block text-xs font-semibold uppercase tracking-[.14em] text-slate-400">Project controls</span></span>}
           </button>
           {!collapsed && <button onClick={() => setCollapsed(true)} aria-label="Collapse sidebar" className="hidden rounded-md p-1.5 text-slate-400 hover:bg-white/10 hover:text-white lg:block"><Menu size={17} /></button>}
           {mobileOpen && <button onClick={() => setMobileOpen(false)} className="rounded-md p-1.5 text-slate-300 lg:hidden"><X size={17} /></button>}
@@ -38,10 +35,9 @@ export default function Sidebar({ activePage, setActivePage, collapsed, setColla
                   const active = activePage === item.id
                   return (
                     <button key={item.id} title={collapsed ? item.label : undefined} onClick={() => { setActivePage(item.id); setMobileOpen(false) }}
-                      className={`group flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-[13px] transition-colors duration-150 ${active ? 'bg-white/10 font-semibold text-white' : 'text-slate-300 hover:bg-white/[.07] hover:text-white'} ${collapsed ? 'justify-center' : ''}`}>
+                      className={`group flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm transition-colors duration-150 ${active ? 'nav-current bg-white/10 font-semibold text-white' : 'text-slate-300 hover:bg-white/[.07] hover:text-white'} ${collapsed ? 'justify-center' : ''}`}>
                       <Icon size={18} strokeWidth={active ? 2.1 : 1.8} className={active ? 'text-teal-200' : 'text-slate-400 group-hover:text-slate-200'} />
                       {!collapsed && <span className="flex-1">{item.label}</span>}
-                      {!collapsed && item.id === 'procurement' && pendingCount > 0 && <span className="rounded-md bg-amber-400/15 px-1.5 py-0.5 text-xs font-bold text-amber-200">{pendingCount}</span>}
                     </button>
                   )
                 })}
@@ -54,7 +50,7 @@ export default function Sidebar({ activePage, setActivePage, collapsed, setColla
             <RotateCcw size={16} />{!collapsed && <span>Refresh database data</span>}
           </button>
           {collapsed && <button onClick={() => setCollapsed(false)} aria-label="Expand sidebar" className="mt-1 flex w-full justify-center rounded-xl py-2 text-slate-400 hover:bg-white/10"><Menu size={17} /></button>}
-          {!collapsed && <div className="mt-3 rounded-lg bg-white/[.06] px-3 py-3"><div className="flex items-center gap-2"><span className="h-2 w-2 rounded-full bg-emerald-400" /><span className="text-[11px] font-medium text-slate-300">Database connected</span></div><p className="mt-1.5 text-xs text-slate-400">Changes are saved to SQL Server</p></div>}
+          {!collapsed && <div className="mt-3 rounded-lg bg-white/[.06] px-3 py-3"><div className="flex items-center gap-2"><span className="h-2 w-2 rounded-full bg-emerald-400" /><span className="text-xs font-medium text-slate-300">Database connected</span></div><p className="mt-1.5 text-xs text-slate-400">Changes are saved to SQL Server</p></div>}
         </div>
       </aside>
     </>

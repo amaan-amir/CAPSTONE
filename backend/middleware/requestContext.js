@@ -1,32 +1,21 @@
 import { sql } from '../config/db.js'
 
-const allowedRoles = new Set([
-  'Project Director',
-  'Project Manager',
-  'Procurement Officer',
-  'Site Engineer',
-  'Subcontractor',
-])
-
 function requestFor(transaction) {
   return new sql.Request(transaction)
 }
 
 export function attachRequestContext(pool) {
   return async (req, res, next) => {
-    const userRole = req.get('x-user-role') || 'Site Engineer'
-    if (!allowedRoles.has(userRole)) {
-      return res.status(400).json({ error: 'The selected demo role is not recognized.', code: 'INVALID_ROLE' })
-    }
-
     const transaction = new sql.Transaction(pool)
     try {
       await transaction.begin(sql.ISOLATION_LEVEL.READ_COMMITTED)
-      await requestFor(transaction)
-        .input('user_role', sql.NVarChar(50), userRole)
-        .query("EXEC sys.sp_set_session_context @key=N'app_user_role', @value=@user_role;")
-
-      req.userRole = userRole
+      req.setActor = async (user) => {
+        await requestFor(transaction)
+          .input('user_role', sql.NVarChar(50), user?.role || null)
+          .input('actor', sql.Int, user?.user_id || null)
+          .query("EXEC sys.sp_set_session_context @key=N'app_user_role', @value=@user_role; EXEC sys.sp_set_session_context @key=N'user_id', @value=@actor;")
+      }
+      await req.setActor(null)
       req.db = {
         request: () => requestFor(transaction),
         transaction,
@@ -41,27 +30,27 @@ export function attachRequestContext(pool) {
 
         void (async () => {
           try {
-            if (successful) {
-              await requestFor(transaction).query(
-                "EXEC sys.sp_set_session_context @key=N'app_user_role', @value=NULL;",
-              )
+            if (successful || req.commitFailure) {
+              await req.setActor(null)
               await transaction.commit()
+              req.afterCommit?.()
               originalJson(payload)
               return
             }
 
+            await req.setActor(null).catch(()=>{})
             await transaction.rollback()
             originalJson(payload)
           } catch (error) {
-            console.error('Unable to finalize BuildSync database request.', error)
-            if (!successful) {
+            console.error('Unable to finalize CAPSTONE database request.', error.code)
+            if (!successful && !req.commitFailure) {
               originalJson(payload)
               return
             }
             try {
               await transaction.rollback()
             } catch (rollbackError) {
-              console.error('Unable to roll back failed BuildSync database request.', rollbackError)
+              console.error('Unable to roll back failed CAPSTONE database request.', rollbackError.code)
             }
             res.statusCode = 500
             originalJson({ error: 'The database transaction could not be completed.', code: 'DB_FINALIZE_FAILED' })
@@ -73,8 +62,8 @@ export function attachRequestContext(pool) {
       res.once('close', () => {
         if (!finalized && !res.writableEnded) {
           finalized = true
-          transaction.rollback().catch((error) => {
-            console.error('Unable to roll back disconnected BuildSync request.', error)
+          req.setActor(null).catch(()=>{}).then(()=>transaction.rollback()).catch((error) => {
+            console.error('Unable to roll back disconnected CAPSTONE request.', error.code)
           })
         }
       })
@@ -84,21 +73,9 @@ export function attachRequestContext(pool) {
       try {
         await transaction.rollback()
       } catch (rollbackError) {
-        console.error('Unable to roll back BuildSync request setup.', rollbackError)
+        console.error('Unable to roll back CAPSTONE request setup.', rollbackError.code)
       }
       next(error)
     }
-  }
-}
-
-export function requireRoles(...roles) {
-  return (req, res, next) => {
-    if (!roles.includes(req.userRole)) {
-      return res.status(403).json({
-        error: 'This action is not available for the selected demo role.',
-        code: 'ROLE_FORBIDDEN',
-      })
-    }
-    next()
   }
 }

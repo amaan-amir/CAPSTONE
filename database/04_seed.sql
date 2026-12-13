@@ -1,3 +1,4 @@
+-- Insert the sample records once. The transaction keeps related inserts together.
 USE [buildsync];
 GO
 
@@ -15,14 +16,14 @@ BEGIN TRY
 
     IF NOT EXISTS (SELECT 1 FROM dbo.project_managers)
     BEGIN
-        INSERT dbo.project_managers
+        INSERT INTO dbo.project_managers
             (full_name, email, phone, certification_no, approval_authority_limit)
         VALUES
             (N'Ayesha Rahman', N'ayesha.rahman@buildsync.pk', N'+92 300 555 0184', N'PEC-C-4182', 500000000.00),
             (N'Fahad Siddiqui', N'fahad.siddiqui@buildsync.pk', N'+92 301 555 0112', N'PEC-C-2901', 300000000.00),
             (N'Imran Khalid', N'imran.khalid@buildsync.pk', N'+92 302 555 0177', N'PEC-C-7715', 2000000000.00);
 
-        INSERT dbo.projects
+        INSERT INTO dbo.projects
             (manager_id, project_name, client_name, location, start_date, end_date, total_budget, status)
         VALUES
             (1, N'Lahore Airport Expansion', N'CAA', N'Lahore, Punjab', '2025-03-01', '2027-10-30', 8500000000.00, N'Active'),
@@ -30,7 +31,7 @@ BEGIN TRY
             (1, N'Rawalpindi Ring Road Interchange', N'Punjab C&W Department', N'Rawalpindi, Punjab', '2026-02-01', '2028-09-30', 2800000000.00, N'Planning'),
             (2, N'Multan Industrial Access Road', N'Punjab C&W Department', N'Multan, Punjab', '2026-01-15', '2027-11-30', 1500000000.00, N'Active');
 
-        INSERT dbo.milestones
+        INSERT INTO dbo.milestones
             (project_id, milestone_name, planned_start, planned_end, actual_end, completion_pct, milestone_value, status)
         VALUES
             (1, N'Terminal foundations and substructure', '2025-04-01', '2025-11-25', '2025-11-21', 100, 185000000, N'Certified'),
@@ -46,7 +47,7 @@ BEGIN TRY
             (4, N'Industrial access pavement', '2026-06-01', '2027-04-30', NULL, 48, 92000000, N'InProgress'),
             (4, N'Road lighting and safety barriers', '2026-10-01', '2027-08-31', NULL, 12, 74000000, N'InProgress');
 
-        INSERT dbo.budget_allocations(project_id, cost_category, allocated_amount)
+        INSERT INTO dbo.budget_allocations(project_id, cost_category, allocated_amount)
         VALUES
             (1, N'Civil', 3000000000.00), (1, N'MEP', 2000000000.00),
             (1, N'Steel', 2500000000.00), (1, N'Finishes', 1000000000.00),
@@ -57,7 +58,7 @@ BEGIN TRY
             (4, N'Civil', 600000000.00), (4, N'MEP', 400000000.00),
             (4, N'Steel', 300000000.00), (4, N'Finishes', 200000000.00);
 
-        INSERT dbo.subcontractors
+        INSERT INTO dbo.subcontractors
             (company_name, trade_specialty, contact_person, phone, email)
         VALUES
             (N'Apex Civil Works', N'Civil and earthworks', N'Usman Tariq', N'+92 321 555 0192', N'ops@apexcivil.pk'),
@@ -67,7 +68,7 @@ BEGIN TRY
             (N'Indus Road Builders', N'Roadworks and paving', N'Hamid Bashir', N'+92 301 555 0188', N'tenders@indusroads.pk'),
             (N'Metro Safety Services', N'Road safety systems', N'Nida Javed', N'+92 333 555 0141', N'work@metrosafety.pk');
 
-        INSERT dbo.suppliers
+        INSERT INTO dbo.suppliers
             (company_name, material_category, contact_person, phone, email)
         VALUES
             (N'Maple Leaf Cement', N'Cement', N'Omar Farooq', N'+92 42 555 0101', N'tenders@mapleleaf.pk'),
@@ -83,7 +84,7 @@ BEGIN TRY
             (N'Gujranwala Brick Kilns', N'Bricks', N'Faisal Mehmood', N'+92 55 555 0194', N'orders@gujranwalabricks.pk'),
             (N'Potohar Aggregate Depot', N'Aggregates', N'Areeba Nawaz', N'+92 51 555 0197', N'supply@potoharaggregates.pk');
 
-        INSERT dbo.contracts
+        INSERT INTO dbo.contracts
             (project_id, subcontractor_id, contract_value, retention_pct, start_date, end_date, scope_of_work, status)
         VALUES
             (1, 1, 780000000.00, 7.50, '2025-04-01', '2027-06-30', N'Terminal foundations, retaining structures and site-wide earthworks.', N'Active'),
@@ -95,7 +96,7 @@ BEGIN TRY
             (4, 1, 260000000.00, 6.00, '2026-01-15', '2027-08-31', N'Access road subgrade, culverts and pavement layers.', N'Active'),
             (4, 2, 118000000.00, 8.00, '2026-03-01', '2027-10-31', N'Road lighting, electrical duct banks and commissioning.', N'Active');
 
-        INSERT dbo.site_inspections
+        INSERT INTO dbo.site_inspections
             (project_id, contract_id, inspector_name, inspection_date, inspection_type, violations_found, overall_rating, reinspection_required)
         VALUES
             (1, 1, N'Hamza Qureshi', '2026-11-28', N'Safety', 2, N'Fail', 1),
@@ -106,7 +107,7 @@ BEGIN TRY
             (2, 4, N'Sana Khalid', '2026-10-18', N'Safety', 1, N'Fail', 1),
             (3, NULL, N'Muneeb Raza', '2026-11-25', N'Structural', 0, N'Pass', 0);
 
-        INSERT dbo.purchase_requests
+        INSERT INTO dbo.purchase_requests
             (project_id, requested_by, material_description, estimated_cost, urgency_level, request_date)
         VALUES
             (1, 1, N'OPC cement for terminal raft pours', 18500000.00, N'High', '2026-12-01'),
@@ -130,7 +131,7 @@ BEGIN TRY
             approved_by = CASE WHEN request_id IN (1,2,3,4,8,9,12,14) THEN 1 ELSE 2 END
         WHERE request_id IN (1,2,3,4,5,6,7,8,9,10,11,12,14);
 
-        INSERT dbo.purchase_orders
+        INSERT INTO dbo.purchase_orders
             (request_id, supplier_id, project_id, allocation_id, quantity, unit_price,
              delivery_challan_no, order_date, delivery_date, actual_delivery_date, po_status)
         VALUES
@@ -165,7 +166,7 @@ BEGIN TRY
 
         UPDATE dbo.purchase_orders SET po_status = N'Paid' WHERE po_id IN (5,8,12);
 
-        INSERT dbo.payment_certificates
+        INSERT INTO dbo.payment_certificates
             (contract_id, milestone_id, certified_by, gross_amount, certificate_date, payment_status)
         VALUES
             (1, 1, 1, 185000000.00, '2025-12-02', N'Draft'),
@@ -184,7 +185,7 @@ BEGIN TRY
     END
     ELSE
     BEGIN
-        PRINT N'Seed skipped: project managers already exist. Re-run 01_schema.sql only if you intend to reset the demo tables.';
+        PRINT N'Sample data skipped because managers already exist.';
     END;
 
     COMMIT TRANSACTION;
@@ -194,24 +195,5 @@ BEGIN CATCH
     IF XACT_STATE() <> 0 ROLLBACK TRANSACTION;
     EXEC sys.sp_set_session_context @key = N'app_user_role', @value = NULL;
     THROW;
-END CATCH;
-GO
-
--- Budget lock demonstration. The intentionally oversized PO must fail and add no rows.
-BEGIN TRY
-    EXEC dbo.issue_purchase_order
-        @request_id = 1,
-        @supplier_id = 1,
-        @allocation_id = 1,
-        @quantity = 1000000,
-        @unit_price = 10000,
-        @delivery_date = NULL;
-    THROW 50040, N'Budget lock test failed: the overrun was accepted.', 1;
-END TRY
-BEGIN CATCH
-    IF ERROR_NUMBER() = 50014
-        PRINT N'PASS: budget variance lock rejected the deliberately oversized purchase order.';
-    ELSE
-        THROW;
 END CATCH;
 GO

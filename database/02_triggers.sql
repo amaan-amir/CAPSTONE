@@ -1,3 +1,7 @@
+-- These triggers run automatically when data changes.
+-- inserted contains the new rows and deleted contains the previous rows.
+-- THROW stops a change that breaks a rule. CASE chooses a value based on a condition.
+-- LEFT JOIN keeps a row even if it has no match. COALESCE supplies a value for NULL.
 USE [buildsync];
 GO
 
@@ -101,31 +105,29 @@ BEGIN
     )
         THROW 50007, N'Contract blocked: the selected subcontractor is blacklisted.', 1;
 
-    DECLARE @affected_subcontractors TABLE (subcontractor_id INT PRIMARY KEY);
-    INSERT INTO @affected_subcontractors(subcontractor_id)
-    SELECT subcontractor_id FROM inserted
-    UNION
-    SELECT subcontractor_id FROM deleted;
-
+    -- Group the inspections by subcontractor. A company with no inspections starts at 5.
     UPDATE s
-    SET performance_score = CONVERT(DECIMAL(3,2),
-            CASE WHEN 5.0 - 0.25 * COALESCE(x.violations, 0)
-                                - 1.25 * COALESCE(x.failures, 0) < 1.0
-                 THEN 1.0
-                 ELSE 5.0 - 0.25 * COALESCE(x.violations, 0)
-                           - 1.25 * COALESCE(x.failures, 0) END),
-        blacklist_flag = CONVERT(BIT, CASE
-            WHEN COALESCE(x.violations, 0) >= 3 OR COALESCE(x.failures, 0) > 0
-            THEN 1 ELSE 0 END)
+    SET performance_score = CASE
+            WHEN scores.points_lost > 4 THEN 1
+            ELSE 5 - COALESCE(scores.points_lost, 0)
+        END,
+        blacklist_flag = CASE
+            WHEN scores.violations >= 3 OR scores.failures > 0 THEN 1
+            ELSE 0
+        END
     FROM dbo.subcontractors s
-    JOIN @affected_subcontractors a ON a.subcontractor_id = s.subcontractor_id
-    OUTER APPLY (
-        SELECT SUM(si.violations_found) AS violations,
-               SUM(CASE WHEN si.overall_rating = N'Fail' THEN 1 ELSE 0 END) AS failures
-        FROM dbo.site_inspections si
-        JOIN dbo.contracts c ON c.contract_id = si.contract_id
-        WHERE c.subcontractor_id = s.subcontractor_id
-    ) x;
+    LEFT JOIN (
+        SELECT c.subcontractor_id,
+               SUM(i.violations_found) AS violations,
+               SUM(CASE WHEN i.overall_rating = 'Fail' THEN 1 ELSE 0 END) AS failures,
+               SUM(0.25 * i.violations_found +
+                   CASE WHEN i.overall_rating = 'Fail' THEN 1.25 ELSE 0 END) AS points_lost
+        FROM dbo.site_inspections i
+        JOIN dbo.contracts c ON c.contract_id = i.contract_id
+        GROUP BY c.subcontractor_id
+    ) scores ON scores.subcontractor_id = s.subcontractor_id
+    WHERE s.subcontractor_id IN (SELECT subcontractor_id FROM inserted)
+       OR s.subcontractor_id IN (SELECT subcontractor_id FROM deleted);
 END;
 GO
 
@@ -160,37 +162,32 @@ AS
 BEGIN
     SET NOCOUNT ON;
 
-    DECLARE @affected_subcontractors TABLE (subcontractor_id INT PRIMARY KEY);
-    INSERT INTO @affected_subcontractors(subcontractor_id)
-    SELECT c.subcontractor_id
-    FROM inserted i
-    JOIN dbo.contracts c ON c.contract_id = i.contract_id
-    WHERE i.contract_id IS NOT NULL
-    UNION
-    SELECT c.subcontractor_id
-    FROM deleted d
-    JOIN dbo.contracts c ON c.contract_id = d.contract_id
-    WHERE d.contract_id IS NOT NULL;
-
+    -- Group the inspections by subcontractor. A company with no inspections starts at 5.
     UPDATE s
-    SET performance_score = CONVERT(DECIMAL(3,2),
-            CASE WHEN 5.0 - 0.25 * COALESCE(x.violations, 0)
-                                - 1.25 * COALESCE(x.failures, 0) < 1.0
-                 THEN 1.0
-                 ELSE 5.0 - 0.25 * COALESCE(x.violations, 0)
-                           - 1.25 * COALESCE(x.failures, 0) END),
-        blacklist_flag = CONVERT(BIT, CASE
-            WHEN COALESCE(x.violations, 0) >= 3 OR COALESCE(x.failures, 0) > 0
-            THEN 1 ELSE 0 END)
+    SET performance_score = CASE
+            WHEN scores.points_lost > 4 THEN 1
+            ELSE 5 - COALESCE(scores.points_lost, 0)
+        END,
+        blacklist_flag = CASE
+            WHEN scores.violations >= 3 OR scores.failures > 0 THEN 1
+            ELSE 0
+        END
     FROM dbo.subcontractors s
-    JOIN @affected_subcontractors a ON a.subcontractor_id = s.subcontractor_id
-    OUTER APPLY (
-        SELECT SUM(si.violations_found) AS violations,
-               SUM(CASE WHEN si.overall_rating = N'Fail' THEN 1 ELSE 0 END) AS failures
-        FROM dbo.site_inspections si
-        JOIN dbo.contracts c ON c.contract_id = si.contract_id
-        WHERE c.subcontractor_id = s.subcontractor_id
-    ) x;
+    LEFT JOIN (
+        SELECT c.subcontractor_id,
+               SUM(i.violations_found) AS violations,
+               SUM(CASE WHEN i.overall_rating = 'Fail' THEN 1 ELSE 0 END) AS failures,
+               SUM(0.25 * i.violations_found +
+                   CASE WHEN i.overall_rating = 'Fail' THEN 1.25 ELSE 0 END) AS points_lost
+        FROM dbo.site_inspections i
+        JOIN dbo.contracts c ON c.contract_id = i.contract_id
+        GROUP BY c.subcontractor_id
+    ) scores ON scores.subcontractor_id = s.subcontractor_id
+    WHERE s.subcontractor_id IN (
+        SELECT subcontractor_id FROM dbo.contracts
+        WHERE contract_id IN (SELECT contract_id FROM inserted)
+           OR contract_id IN (SELECT contract_id FROM deleted)
+    );
 END;
 GO
 
@@ -236,6 +233,8 @@ BEGIN
     )
         THROW 50013, N'A delivered or paid purchase order requires a challan and actual delivery date.', 1;
 
+    -- Add new order amounts and subtract the old amounts for each category.
+    -- UNION ALL keeps every order, even when two orders have the same value.
     DECLARE @delta TABLE (
         allocation_id INT PRIMARY KEY,
         committed_delta DECIMAL(19,2) NOT NULL,
@@ -275,26 +274,19 @@ BEGIN
     JOIN @delta d ON d.allocation_id = ba.allocation_id
     WHERE d.committed_delta <> 0 OR d.spent_delta <> 0;
 
-    DECLARE @affected_suppliers TABLE (supplier_id INT PRIMARY KEY);
-    INSERT INTO @affected_suppliers(supplier_id)
-    SELECT supplier_id FROM inserted
-    UNION
-    SELECT supplier_id FROM deleted;
-
+    -- A supplier earns 1 point plus up to 4 points for on-time deliveries.
     UPDATE s
-    SET reliability_score = CONVERT(DECIMAL(3,2),
-        CASE WHEN deliveries.eligible_count = 0 THEN 5.0
-             ELSE 1.0 + 4.0 * deliveries.on_time_count / deliveries.eligible_count END)
+    SET reliability_score = COALESCE(1.0 + 4.0 * d.on_time_count / d.delivery_count, 5.0)
     FROM dbo.suppliers s
-    JOIN @affected_suppliers a ON a.supplier_id = s.supplier_id
-    CROSS APPLY (
-        SELECT COUNT_BIG(*) AS eligible_count,
-               SUM(CONVERT(BIGINT, CASE WHEN po.actual_delivery_date <= po.delivery_date THEN 1 ELSE 0 END)) AS on_time_count
-        FROM dbo.purchase_orders po
-        WHERE po.supplier_id = s.supplier_id
-          AND po.actual_delivery_date IS NOT NULL
-          AND po.delivery_date IS NOT NULL
-    ) deliveries;
+    LEFT JOIN (
+        SELECT supplier_id, COUNT(*) AS delivery_count,
+               SUM(CASE WHEN actual_delivery_date <= delivery_date THEN 1 ELSE 0 END) AS on_time_count
+        FROM dbo.purchase_orders
+        WHERE actual_delivery_date IS NOT NULL AND delivery_date IS NOT NULL
+        GROUP BY supplier_id
+    ) d ON d.supplier_id = s.supplier_id
+    WHERE s.supplier_id IN (SELECT supplier_id FROM inserted)
+       OR s.supplier_id IN (SELECT supplier_id FROM deleted);
 END;
 GO
 
@@ -388,13 +380,16 @@ BEGIN
 END;
 GO
 
+-- Each audit trigger matches old and new rows by primary key.
+-- FULL OUTER JOIN includes inserts and deletes, where only one side exists.
+-- FOR JSON saves a copy of each row as text for the audit screen.
 CREATE OR ALTER TRIGGER dbo.trg_audit_project_managers
 ON dbo.project_managers
 AFTER INSERT, UPDATE, DELETE
 AS
 BEGIN
     SET NOCOUNT ON;
-    INSERT dbo.audit_logs(user_role, action_type, table_affected, record_id_affected, old_value, new_value)
+    INSERT INTO dbo.audit_logs(user_role, action_type, table_affected, record_id_affected, old_value, new_value)
     SELECT COALESCE(CONVERT(NVARCHAR(50), SESSION_CONTEXT(N'app_user_role')), N'System'),
            CASE WHEN d.manager_id IS NULL THEN N'INSERT' WHEN i.manager_id IS NULL THEN N'DELETE' ELSE N'UPDATE' END,
            N'project_managers', COALESCE(i.manager_id, d.manager_id),
@@ -411,7 +406,7 @@ AFTER INSERT, UPDATE, DELETE
 AS
 BEGIN
     SET NOCOUNT ON;
-    INSERT dbo.audit_logs(user_role, action_type, table_affected, record_id_affected, old_value, new_value)
+    INSERT INTO dbo.audit_logs(user_role, action_type, table_affected, record_id_affected, old_value, new_value)
     SELECT COALESCE(CONVERT(NVARCHAR(50), SESSION_CONTEXT(N'app_user_role')), N'System'),
            CASE WHEN d.project_id IS NULL THEN N'INSERT' WHEN i.project_id IS NULL THEN N'DELETE' ELSE N'UPDATE' END,
            N'projects', COALESCE(i.project_id, d.project_id),
@@ -428,7 +423,7 @@ AFTER INSERT, UPDATE, DELETE
 AS
 BEGIN
     SET NOCOUNT ON;
-    INSERT dbo.audit_logs(user_role, action_type, table_affected, record_id_affected, old_value, new_value)
+    INSERT INTO dbo.audit_logs(user_role, action_type, table_affected, record_id_affected, old_value, new_value)
     SELECT COALESCE(CONVERT(NVARCHAR(50), SESSION_CONTEXT(N'app_user_role')), N'System'),
            CASE WHEN d.milestone_id IS NULL THEN N'INSERT' WHEN i.milestone_id IS NULL THEN N'DELETE' ELSE N'UPDATE' END,
            N'milestones', COALESCE(i.milestone_id, d.milestone_id),
@@ -445,7 +440,7 @@ AFTER INSERT, UPDATE, DELETE
 AS
 BEGIN
     SET NOCOUNT ON;
-    INSERT dbo.audit_logs(user_role, action_type, table_affected, record_id_affected, old_value, new_value)
+    INSERT INTO dbo.audit_logs(user_role, action_type, table_affected, record_id_affected, old_value, new_value)
     SELECT COALESCE(CONVERT(NVARCHAR(50), SESSION_CONTEXT(N'app_user_role')), N'System'),
            CASE WHEN d.allocation_id IS NULL THEN N'INSERT' WHEN i.allocation_id IS NULL THEN N'DELETE' ELSE N'UPDATE' END,
            N'budget_allocations', COALESCE(i.allocation_id, d.allocation_id),
@@ -462,7 +457,7 @@ AFTER INSERT, UPDATE, DELETE
 AS
 BEGIN
     SET NOCOUNT ON;
-    INSERT dbo.audit_logs(user_role, action_type, table_affected, record_id_affected, old_value, new_value)
+    INSERT INTO dbo.audit_logs(user_role, action_type, table_affected, record_id_affected, old_value, new_value)
     SELECT COALESCE(CONVERT(NVARCHAR(50), SESSION_CONTEXT(N'app_user_role')), N'System'),
            CASE WHEN d.subcontractor_id IS NULL THEN N'INSERT' WHEN i.subcontractor_id IS NULL THEN N'DELETE' ELSE N'UPDATE' END,
            N'subcontractors', COALESCE(i.subcontractor_id, d.subcontractor_id),
@@ -479,7 +474,7 @@ AFTER INSERT, UPDATE, DELETE
 AS
 BEGIN
     SET NOCOUNT ON;
-    INSERT dbo.audit_logs(user_role, action_type, table_affected, record_id_affected, old_value, new_value)
+    INSERT INTO dbo.audit_logs(user_role, action_type, table_affected, record_id_affected, old_value, new_value)
     SELECT COALESCE(CONVERT(NVARCHAR(50), SESSION_CONTEXT(N'app_user_role')), N'System'),
            CASE WHEN d.contract_id IS NULL THEN N'INSERT' WHEN i.contract_id IS NULL THEN N'DELETE' ELSE N'UPDATE' END,
            N'contracts', COALESCE(i.contract_id, d.contract_id),
@@ -496,7 +491,7 @@ AFTER INSERT, UPDATE, DELETE
 AS
 BEGIN
     SET NOCOUNT ON;
-    INSERT dbo.audit_logs(user_role, action_type, table_affected, record_id_affected, old_value, new_value)
+    INSERT INTO dbo.audit_logs(user_role, action_type, table_affected, record_id_affected, old_value, new_value)
     SELECT COALESCE(CONVERT(NVARCHAR(50), SESSION_CONTEXT(N'app_user_role')), N'System'),
            CASE WHEN d.inspection_id IS NULL THEN N'INSERT' WHEN i.inspection_id IS NULL THEN N'DELETE' ELSE N'UPDATE' END,
            N'site_inspections', COALESCE(i.inspection_id, d.inspection_id),
@@ -513,7 +508,7 @@ AFTER INSERT, UPDATE, DELETE
 AS
 BEGIN
     SET NOCOUNT ON;
-    INSERT dbo.audit_logs(user_role, action_type, table_affected, record_id_affected, old_value, new_value)
+    INSERT INTO dbo.audit_logs(user_role, action_type, table_affected, record_id_affected, old_value, new_value)
     SELECT COALESCE(CONVERT(NVARCHAR(50), SESSION_CONTEXT(N'app_user_role')), N'System'),
            CASE WHEN d.certificate_id IS NULL THEN N'INSERT' WHEN i.certificate_id IS NULL THEN N'DELETE' ELSE N'UPDATE' END,
            N'payment_certificates', COALESCE(i.certificate_id, d.certificate_id),
@@ -530,7 +525,7 @@ AFTER INSERT, UPDATE, DELETE
 AS
 BEGIN
     SET NOCOUNT ON;
-    INSERT dbo.audit_logs(user_role, action_type, table_affected, record_id_affected, old_value, new_value)
+    INSERT INTO dbo.audit_logs(user_role, action_type, table_affected, record_id_affected, old_value, new_value)
     SELECT COALESCE(CONVERT(NVARCHAR(50), SESSION_CONTEXT(N'app_user_role')), N'System'),
            CASE WHEN d.supplier_id IS NULL THEN N'INSERT' WHEN i.supplier_id IS NULL THEN N'DELETE' ELSE N'UPDATE' END,
            N'suppliers', COALESCE(i.supplier_id, d.supplier_id),
@@ -547,7 +542,7 @@ AFTER INSERT, UPDATE, DELETE
 AS
 BEGIN
     SET NOCOUNT ON;
-    INSERT dbo.audit_logs(user_role, action_type, table_affected, record_id_affected, old_value, new_value)
+    INSERT INTO dbo.audit_logs(user_role, action_type, table_affected, record_id_affected, old_value, new_value)
     SELECT COALESCE(CONVERT(NVARCHAR(50), SESSION_CONTEXT(N'app_user_role')), N'System'),
            CASE WHEN d.request_id IS NULL THEN N'INSERT' WHEN i.request_id IS NULL THEN N'DELETE' ELSE N'UPDATE' END,
            N'purchase_requests', COALESCE(i.request_id, d.request_id),
@@ -564,7 +559,7 @@ AFTER INSERT, UPDATE, DELETE
 AS
 BEGIN
     SET NOCOUNT ON;
-    INSERT dbo.audit_logs(user_role, action_type, table_affected, record_id_affected, old_value, new_value)
+    INSERT INTO dbo.audit_logs(user_role, action_type, table_affected, record_id_affected, old_value, new_value)
     SELECT COALESCE(CONVERT(NVARCHAR(50), SESSION_CONTEXT(N'app_user_role')), N'System'),
            CASE WHEN d.po_id IS NULL THEN N'INSERT' WHEN i.po_id IS NULL THEN N'DELETE' ELSE N'UPDATE' END,
            N'purchase_orders', COALESCE(i.po_id, d.po_id),

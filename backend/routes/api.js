@@ -1,122 +1,30 @@
-import { Router } from 'express'
-import { sql } from '../config/db.js'
-import {
-  apiError,
-  bootstrap,
-  createEntity,
-  deleteEntity,
-  entityConfig,
-  getEntity,
-  listEntity,
-  normalizeRows,
-  updateEntity,
-} from '../controllers/entities.js'
-import { requireRoles } from '../middleware/requestContext.js'
+import {Router} from 'express'
+import {sql} from '../config/db.js'
+import {apiError,bootstrap,list,write,normalizeRows} from '../controllers/entities.js'
+import {all,actions,policy,readers,writers} from '../config/permissions.js'
+import {authorize,wrap} from '../middleware/auth.js'
 
-const api = Router()
-const resourceNames = Object.keys(entityConfig)
-
-api.get('/health', async (req, res, next) => {
-  try {
-    const { recordset } = await req.db.request().query(
-      'SELECT DB_NAME() AS database_name, SYSUTCDATETIME() AS database_time',
-    )
-    res.json({ status: 'ok', database: recordset[0].database_name, time: recordset[0].database_time })
-  } catch (error) {
-    next(error)
-  }
-})
-
-api.get('/bootstrap', bootstrap)
-
-api.get('/dashboard/kpis', async (req, res, next) => {
-  try {
-    const projectId = req.query.project_id
-    const request = req.db.request()
-    let querySql = 'SELECT * FROM dbo.v_project_dashboard_kpis ORDER BY project_name'
-    if (projectId && projectId !== 'all') {
-      if (!/^\d+$/.test(String(projectId))) throw apiError('project_id must be a positive integer.')
-      request.input('project_id', sql.Int, Number(projectId))
-      querySql = 'SELECT * FROM dbo.v_project_dashboard_kpis WHERE project_id = @project_id'
-    }
-    const { recordset } = await request.query(querySql)
-    res.json({ data: normalizeRows(recordset) })
-  } catch (error) {
-    next(error)
-  }
-})
-
-api.get('/budget/summary', async (req, res, next) => {
-  try {
-    const projectId = req.query.project_id
-    const request = req.db.request()
-    let querySql = `SELECT v.project_id, v.project_name, v.manager_id, v.manager_name,
-      b.cost_category, b.allocated_amount, b.spent_to_date, b.committed_amount, b.variance
-      FROM dbo.v_project_budget_summary v
-      JOIN dbo.budget_allocations b ON b.project_id = v.project_id
-      ORDER BY v.project_name, b.cost_category`
-    if (projectId && projectId !== 'all') {
-      if (!/^\d+$/.test(String(projectId))) throw apiError('project_id must be a positive integer.')
-      request.input('project_id', sql.Int, Number(projectId))
-      querySql = `SELECT v.project_id, v.project_name, v.manager_id, v.manager_name,
-        b.cost_category, b.allocated_amount, b.spent_to_date, b.committed_amount, b.variance
-        FROM dbo.v_project_budget_summary v
-        JOIN dbo.budget_allocations b ON b.project_id = v.project_id
-        WHERE v.project_id = @project_id
-        ORDER BY b.cost_category`
-    }
-    const { recordset } = await request.query(querySql)
-    res.json({ data: normalizeRows(recordset) })
-  } catch (error) {
-    next(error)
-  }
-})
-
-api.get('/approvals/pending', async (req, res, next) => {
-  try {
-    const { recordset } = await req.db.request().query(
-      'SELECT * FROM dbo.v_pending_approvals ORDER BY request_date, request_id',
-    )
-    res.json({ data: normalizeRows(recordset) })
-  } catch (error) {
-    next(error)
-  }
-})
-
-api.get('/suppliers/rankings', async (req, res, next) => {
-  try {
-    const { recordset } = await req.db.request().query(
-      'SELECT * FROM dbo.v_supplier_performance ORDER BY reliability_score DESC, on_time_delivery_count DESC, company_name',
-    )
-    res.json({ data: normalizeRows(recordset) })
-  } catch (error) {
-    next(error)
-  }
-})
-
-api.get('/subcontractors/rankings', async (req, res, next) => {
-  try {
-    const { recordset } = await req.db.request().query(
-      'SELECT * FROM dbo.v_subcontractor_performance ORDER BY blacklist_flag ASC, performance_score DESC, company_name',
-    )
-    res.json({ data: normalizeRows(recordset) })
-  } catch (error) {
-    next(error)
-  }
-})
-
-api.get('/payments/summary', async (req, res, next) => {
-  try {
-    const { recordset } = await req.db.request().query(
-      'SELECT * FROM dbo.v_contract_payment_summary ORDER BY project_name, subcontractor_name',
-    )
-    res.json({ data: normalizeRows(recordset) })
-  } catch (error) {
-    next(error)
-  }
-})
-
-api.get('/reports/changes', requireRoles('Project Director', 'Project Manager', 'Procurement Officer', 'Site Engineer'), async (req, res, next) => {
+const api=Router()
+api.get('/health',authorize(...all),(req,res)=>res.json({status:'ok',database:process.env.DB_NAME||'buildsync',time:new Date()}))
+api.get('/bootstrap',authorize(...all),wrap(bootstrap))
+const paths = new Set(Object.values(policy).flatMap(p=>Object.keys(p.views)))
+for(const path of paths) {
+  if(path==='users') continue
+  const handlers=[authorize(...readers(path)),wrap((req,res)=>list(req,res,path))]
+  api.get('/'+path,...handlers)
+  if(!path.includes('/')) api.get('/'+path+'/:id(\\d+)',...handlers)
+}
+for(const route of new Set(Object.values(policy).flatMap(p=>Object.keys(p.writes)))) {
+  const [method,path]=route.split(' ')
+  api[method.toLowerCase()]('/'+path,authorize(...writers(route)),wrap((req,res)=>write(req,res,route)))
+}
+for(const [alias,path] of Object.entries({
+  'budget/summary':'budget-allocations', 'payments/summary':'payment-certificates',
+  'subcontractors/rankings':'subcontractors',
+})) {
+  api.get('/'+alias,authorize(...readers(path)),wrap((req,res)=>list(req,res,path)))
+}
+api.get('/reports/changes', authorize(...actions.reports), async (req, res, next) => {
   try {
     const dateRegex = /^\d{4}-\d{2}-\d{2}$/
     const today = new Date().toISOString().slice(0, 10)
@@ -161,102 +69,6 @@ api.get('/reports/changes', requireRoles('Project Director', 'Project Manager', 
   }
 })
 
-api.post('/purchase-requests/:id/approve', requireRoles('Project Manager', 'Project Director'), async (req, res, next) => {
-  try {
-    if (!/^\d+$/.test(req.params.id)) throw apiError('Request ID must be a positive integer.')
-    const managerId = Number(req.body?.manager_id)
-    if (!Number.isInteger(managerId) || managerId <= 0) throw apiError('A valid manager_id is required.')
-    const result = await req.db.request()
-      .input('request_id', sql.Int, Number(req.params.id))
-      .input('manager_id', sql.Int, managerId)
-      .execute('dbo.approve_purchase_request')
-    res.json({ data: normalizeRows(result.recordset || [])[0] || null })
-  } catch (error) {
-    next(error)
-  }
-})
 
-api.post('/purchase-requests/:id/reject', requireRoles('Project Manager', 'Project Director'), async (req, res, next) => {
-  try {
-    if (!/^\d+$/.test(req.params.id)) throw apiError('Request ID must be a positive integer.')
-    const managerId = Number(req.body?.manager_id)
-    if (!Number.isInteger(managerId) || managerId <= 0) throw apiError('A valid manager_id is required.')
-    const result = await req.db.request()
-      .input('manager_id', sql.Int, managerId)
-      .input('request_id', sql.Int, Number(req.params.id))
-      .query("UPDATE dbo.purchase_requests SET approval_status = N'Rejected', approved_by = @manager_id WHERE request_id = @request_id AND approval_status = N'Pending'")
-    if (!result.rowsAffected[0]) throw apiError('Only pending requests can be rejected.', 409)
-    res.json({ message: 'Purchase request rejected.' })
-  } catch (error) {
-    next(error)
-  }
-})
-
-api.post('/purchase-orders/issue', requireRoles('Procurement Officer', 'Project Director'), async (req, res, next) => {
-  try {
-    const { request_id, supplier_id, allocation_id, quantity, unit_price, delivery_date } = req.body || {}
-    if (![request_id, supplier_id, allocation_id].every((id) => Number.isInteger(Number(id)) && Number(id) > 0)) {
-      throw apiError('request_id, supplier_id and allocation_id must be positive integers.')
-    }
-    if (!Number.isFinite(Number(quantity)) || Number(quantity) <= 0 || !Number.isFinite(Number(unit_price)) || Number(unit_price) < 0) {
-      throw apiError('Quantity must be positive and unit price must be zero or greater.')
-    }
-    const result = await req.db.request()
-      .input('request_id', sql.Int, Number(request_id))
-      .input('supplier_id', sql.Int, Number(supplier_id))
-      .input('allocation_id', sql.Int, Number(allocation_id))
-      .input('quantity', sql.Decimal(12, 2), Number(quantity))
-      .input('unit_price', sql.Decimal(14, 2), Number(unit_price))
-      .input('delivery_date', sql.Date, delivery_date ? new Date(`${String(delivery_date).slice(0, 10)}T00:00:00Z`) : null)
-      .execute('dbo.issue_purchase_order')
-    res.status(201).json({ data: normalizeRows(result.recordset || [])[0] || null })
-  } catch (error) {
-    next(error)
-  }
-})
-
-api.post('/milestones/:id/certify', requireRoles('Project Manager', 'Project Director'), async (req, res, next) => {
-  try {
-    if (!/^\d+$/.test(req.params.id)) throw apiError('Milestone ID must be a positive integer.')
-    const actualEnd = req.body?.actual_end ? new Date(`${String(req.body.actual_end).slice(0, 10)}T00:00:00Z`) : null
-    const result = await req.db.request()
-      .input('milestone_id', sql.Int, Number(req.params.id))
-      .input('actual_end', sql.Date, actualEnd)
-      .execute('dbo.certify_milestone')
-    res.json({ data: normalizeRows(result.recordset || [])[0] || null })
-  } catch (error) {
-    next(error)
-  }
-})
-
-api.post('/payment-certificates/generate', requireRoles('Project Manager', 'Project Director'), async (req, res, next) => {
-  try {
-    const { contract_id, milestone_id, manager_id } = req.body || {}
-    if (![contract_id, milestone_id, manager_id].every((id) => Number.isInteger(Number(id)) && Number(id) > 0)) {
-      throw apiError('contract_id, milestone_id and manager_id must be positive integers.')
-    }
-    const result = await req.db.request()
-      .input('contract_id', sql.Int, Number(contract_id))
-      .input('milestone_id', sql.Int, Number(milestone_id))
-      .input('manager_id', sql.Int, Number(manager_id))
-      .execute('dbo.generate_payment_certificate')
-    res.status(201).json({ data: normalizeRows(result.recordset || [])[0] || null })
-  } catch (error) {
-    next(error)
-  }
-})
-
-for (const resource of resourceNames) {
-  const route = resource.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`)
-  const bindResource = (handler) => (req, res, next) => {
-    req.params.resource = resource
-    return handler(req, res, next)
-  }
-  api.get(`/${route}`, bindResource(listEntity))
-  api.get(`/${route}/:id`, bindResource(getEntity))
-  api.post(`/${route}`, bindResource(createEntity))
-  api.put(`/${route}/:id`, bindResource(updateEntity))
-  api.delete(`/${route}/:id`, bindResource(deleteEntity))
-}
-
+api.use((req,res)=>res.status(403).json({error:'This action is not available for your role.'}))
 export default api

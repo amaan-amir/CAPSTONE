@@ -16,7 +16,7 @@ const daysAgoIso = (days) => {
 const tableOptions = [
   'project_managers', 'projects', 'milestones', 'budget_allocations',
   'subcontractors', 'contracts', 'site_inspections', 'payment_certificates',
-  'suppliers', 'purchase_requests', 'purchase_orders',
+  'suppliers', 'purchase_requests', 'purchase_orders', 'users', 'project_assignments',
 ]
 
 export default function Reports() {
@@ -50,7 +50,7 @@ export default function Reports() {
       if (actionFilter) params.set('action_type', actionFilter)
       if (roleFilter) params.set('user_role', roleFilter)
 
-      const payload = await apiRequest(`/reports/changes?${params.toString()}`, { role: activeRole })
+      const payload = await apiRequest(`/reports/changes?${params.toString()}`)
       setReport(payload.data)
     } catch (err) {
       setError(err.message)
@@ -72,7 +72,7 @@ export default function Reports() {
   const exportCsv = () => {
     if (!report?.changes?.length) return
     const escapeCsv = (value) => `"${String(value ?? '').replace(/"/g, '""')}"`
-    const headers = ['log_id', 'action_timestamp', 'user_role', 'action_type', 'table_affected', 'record_id_affected', 'old_value', 'new_value']
+    const headers = ['log_id', 'user_id', 'action_timestamp', 'user_role', 'action_type', 'table_affected', 'record_id_affected', 'old_value', 'new_value']
     const rows = report.changes.map((row) => headers.map((h) => escapeCsv(row[h])).join(','))
     const csv = [headers.join(','), ...rows].join('\n')
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' })
@@ -125,9 +125,9 @@ export default function Reports() {
             </button>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <button type="button" onClick={() => { setMode('day'); setSelectedDate(todayIso()) }} className="rounded-md border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-600 hover:border-navy hover:text-navy">Today</button>
-            <button type="button" onClick={() => applyPreset(7)} className="rounded-md border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-600 hover:border-navy hover:text-navy">Last 7 days</button>
-            <button type="button" onClick={() => applyPreset(30)} className="rounded-md border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-600 hover:border-navy hover:text-navy">Last 30 days</button>
+            <button type="button" onClick={() => { setMode('day'); setSelectedDate(todayIso()) }} className="rounded-md border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-600 hover:border-navy hover:text-navy">Daily (Today)</button>
+            <button type="button" onClick={() => applyPreset(7)} className="rounded-md border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-600 hover:border-navy hover:text-navy">Weekly (Last 7 days)</button>
+            <button type="button" onClick={() => applyPreset(30)} className="rounded-md border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-600 hover:border-navy hover:text-navy">Monthly (Last 30 days)</button>
           </div>
         </div>
 
@@ -172,10 +172,11 @@ export default function Reports() {
             User role
             <select value={roleFilter} onChange={(e) => setRoleFilter(e.target.value)} className={`${inputClass} mt-1.5`}>
               <option value="">All roles</option>
-              <option value="Project Director">Project Director</option>
+              <option value="Admin">Admin</option>
               <option value="Project Manager">Project Manager</option>
               <option value="Procurement Officer">Procurement Officer</option>
               <option value="Site Engineer">Site Engineer</option>
+              <option value="Finance Officer">Finance Officer</option>
               <option value="Seed data">Seed data</option>
             </select>
           </label>
@@ -198,7 +199,7 @@ export default function Reports() {
             {breakdown.map((item) => (
               <div key={`${item.table_affected}-${item.action_type}`} className="flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs">
                 <code className="font-semibold text-slate-700">{item.table_affected}</code>
-                <span className={`rounded px-1.5 py-0.5 text-[11px] font-bold ${item.action_type === 'INSERT' ? 'bg-emerald-100 text-emerald-700' : item.action_type === 'DELETE' ? 'bg-rose-100 text-rose-700' : 'bg-blue-100 text-blue-700'}`}>{item.action_type}</span>
+                <span className={`rounded px-1.5 py-0.5 text-xs font-bold ${item.action_type === 'INSERT' ? 'bg-emerald-100 text-emerald-700' : item.action_type === 'DELETE' ? 'bg-rose-100 text-rose-700' : 'bg-blue-100 text-blue-700'}`}>{item.action_type}</span>
                 <span className="font-bold text-ink">{item.change_count}</span>
               </div>
             ))}
@@ -216,9 +217,9 @@ export default function Reports() {
           </div>
         </div>
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[960px] text-left">
+          <table className="table-history w-full min-w-[960px] text-left">
             <thead className="bg-slate-50">
-              <tr className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+              <tr className="text-xs font-bold uppercase tracking-wider text-slate-400">
                 <th className="px-5 py-3">Timestamp</th>
                 <th className="px-3 py-3">Role</th>
                 <th className="px-3 py-3">Action</th>
@@ -233,19 +234,19 @@ export default function Reports() {
                 <tr key={log.log_id} onClick={() => setExpandedId(expandedId === log.log_id ? null : log.log_id)} className="cursor-pointer align-top hover:bg-blue-50/30">
                   <td className="whitespace-nowrap px-5 py-3.5">
                     <p className="text-xs font-semibold text-slate-700">{new Date(log.action_timestamp).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}</p>
-                    <p className="mt-0.5 text-[11px] text-slate-400">{new Date(log.action_timestamp).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</p>
+                    <p className="mt-0.5 text-xs text-slate-400">{new Date(log.action_timestamp).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</p>
                   </td>
-                  <td className="px-3 py-3.5 text-xs font-medium text-slate-700">{log.user_role}</td>
+                  <td className="px-3 py-3.5 text-xs font-medium text-slate-700">{log.user_role}{log.user_id && <span className="block text-xs text-slate-500">User #{log.user_id}</span>}</td>
                   <td className="px-3 py-3.5">
-                    <span className={`rounded-md px-2 py-1 text-[11px] font-bold ${log.action_type === 'INSERT' ? 'bg-emerald-50 text-emerald-700' : log.action_type === 'DELETE' ? 'bg-rose-50 text-rose-700' : 'bg-blue-50 text-blue-700'}`}>{log.action_type}</span>
+                    <span className={`rounded-md px-2 py-1 text-xs font-bold ${log.action_type === 'INSERT' ? 'bg-emerald-50 text-emerald-700' : log.action_type === 'DELETE' ? 'bg-rose-50 text-rose-700' : 'bg-blue-50 text-blue-700'}`}>{log.action_type}</span>
                   </td>
-                  <td className="px-3 py-3.5"><code className="rounded bg-slate-100 px-1.5 py-1 text-[11px] text-slate-600">{log.table_affected}</code></td>
+                  <td className="px-3 py-3.5"><code className="rounded bg-slate-100 px-1.5 py-1 text-xs text-slate-600">{log.table_affected}</code></td>
                   <td className="px-3 py-3.5 font-mono text-xs font-semibold text-slate-700">{log.record_id_affected}</td>
                   <td className="max-w-[220px] px-3 py-3.5">
-                    <p className={`break-words text-[11px] leading-4 text-slate-500 ${expandedId !== log.log_id ? 'line-clamp-2' : ''}`}>{log.old_value || '—'}</p>
+                    <p className={`break-words text-xs leading-4 text-slate-500 ${expandedId !== log.log_id ? 'line-clamp-2' : ''}`}>{log.old_value || '—'}</p>
                   </td>
                   <td className="max-w-[220px] px-3 py-3.5">
-                    <p className={`break-words text-[11px] leading-4 text-slate-700 ${expandedId !== log.log_id ? 'line-clamp-2' : ''}`}>{log.new_value || '—'}</p>
+                    <p className={`break-words text-xs leading-4 text-slate-700 ${expandedId !== log.log_id ? 'line-clamp-2' : ''}`}>{log.new_value || '—'}</p>
                   </td>
                 </tr>
               ))}

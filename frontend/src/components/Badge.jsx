@@ -22,7 +22,7 @@ export default function Badge({ children, className = '' }) {
   const label = String(children ?? '—')
   const normalized = label.replace(/\s/g, '')
   return (
-    <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold ring-1 ring-inset ${styles[label] || styles[normalized] || 'bg-slate-100 text-slate-600 ring-slate-200'} ${className}`}>
+    <span className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold ring-1 ring-inset ${styles[label] || styles[normalized] || 'bg-slate-100 text-slate-600 ring-slate-200'} ${className}`}>
       {label === 'Fail' && <span className="h-1.5 w-1.5 rounded-full bg-rose-500" />}
       {label}
     </span>

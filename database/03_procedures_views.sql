@@ -1,3 +1,6 @@
+-- Procedures run the steps of a business transaction together.
+-- A failed transaction rolls back. Locks prevent simultaneous approvals.
+-- Views below the procedures are saved SELECT queries for reports.
 USE [buildsync];
 GO
 
@@ -90,7 +93,7 @@ BEGIN
             THROW 50027, N'Quantity must be positive and unit price cannot be negative.', 1;
 
         DECLARE @created TABLE (po_id INT NOT NULL);
-        INSERT dbo.purchase_orders
+        INSERT INTO dbo.purchase_orders
             (request_id, supplier_id, project_id, allocation_id, quantity, unit_price,
              delivery_date, po_status)
         OUTPUT INSERTED.po_id INTO @created(po_id)
@@ -98,7 +101,7 @@ BEGIN
             (@request_id, @supplier_id, @project_id, @allocation_id, @quantity,
              @unit_price, @delivery_date, N'Issued');
 
-        SELECT TOP (1) @po_id = po_id FROM @created;
+        SELECT @po_id = po_id FROM @created;
         COMMIT TRANSACTION;
         SELECT po.*, p.project_name, s.company_name AS supplier_name,
                s.material_category, r.material_description, ba.cost_category
@@ -190,12 +193,12 @@ BEGIN
             THROW 50034, N'Payment certificate contract and milestone must belong to the same project.', 1;
 
         DECLARE @created TABLE (certificate_id INT NOT NULL);
-        INSERT dbo.payment_certificates
+        INSERT INTO dbo.payment_certificates
             (contract_id, milestone_id, certified_by, gross_amount)
         OUTPUT INSERTED.certificate_id INTO @created(certificate_id)
         VALUES (@contract_id, @milestone_id, @manager_id, @gross_amount);
 
-        SELECT TOP (1) @certificate_id = certificate_id FROM @created;
+        SELECT @certificate_id = certificate_id FROM @created;
         COMMIT TRANSACTION;
         SELECT pc.*, pm.full_name AS certified_by_name,
                p.project_name, s.company_name AS subcontractor_name,
@@ -293,11 +296,9 @@ GO
 
 CREATE OR ALTER VIEW dbo.v_project_dashboard_kpis
 AS
-SELECT p.project_id, p.project_name, p.status AS project_status,
+SELECT p.project_id, p.project_name, p.project_status,
        (SELECT COUNT(*) FROM dbo.projects active_p WHERE active_p.status = N'Active') AS active_project_count,
-       COALESCE((SELECT SUM(ba.allocated_amount) FROM dbo.budget_allocations ba WHERE ba.project_id = p.project_id), 0.00) AS allocated_amount,
-       COALESCE((SELECT SUM(ba.spent_to_date) FROM dbo.budget_allocations ba WHERE ba.project_id = p.project_id), 0.00) AS spent_to_date,
-       COALESCE((SELECT SUM(ba.committed_amount) FROM dbo.budget_allocations ba WHERE ba.project_id = p.project_id), 0.00) AS committed_amount,
+       p.allocated_amount, p.spent_to_date, p.committed_amount,
        (SELECT COUNT(*) FROM dbo.purchase_requests r
         WHERE r.project_id = p.project_id AND r.approval_status = N'Pending') AS pending_request_count,
        COALESCE((SELECT SUM(i.violations_found) FROM dbo.site_inspections i
@@ -307,7 +308,7 @@ SELECT p.project_id, p.project_name, p.status AS project_status,
         FROM dbo.payment_certificates pc
         JOIN dbo.contracts c ON c.contract_id = pc.contract_id
         WHERE c.project_id = p.project_id), 0.00) AS retention_held
-FROM dbo.projects p;
+FROM dbo.v_project_budget_summary p;
 GO
 
 
