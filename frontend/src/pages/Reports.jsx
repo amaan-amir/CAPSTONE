@@ -3,7 +3,7 @@ import {
   Calendar, CalendarRange, Download, FileBarChart2, Filter, Layers, PlusCircle, RefreshCw, Trash2, Pencil,
 } from 'lucide-react'
 import { apiRequest } from '../data/api'
-import { useBuildSync } from '../context/BuildSyncContext'
+import { useCapstone } from '../context/CapstoneContext'
 import { Button, KpiCard, Panel, SectionHeading, inputClass } from '../components/Ui'
 
 const todayIso = () => new Date().toISOString().slice(0, 10)
@@ -20,7 +20,7 @@ const tableOptions = [
 ]
 
 export default function Reports() {
-  const { activeRole } = useBuildSync()
+  const { activeRole } = useCapstone()
   const [mode, setMode] = useState('day')
   const [selectedDate, setSelectedDate] = useState(todayIso)
   const [startDate, setStartDate] = useState(() => daysAgoIso(7))
@@ -97,7 +97,7 @@ export default function Reports() {
           <p className="mt-1 text-sm leading-6 text-slate-600">Inspect every database change made on a specific calendar day or across a date range.</p>
         </div>
         <div className="flex items-center gap-2">
-          <Button variant="secondary" size="sm" onClick={fetchReport} disabled={loading}>
+          <Button data-anim="roll" variant="secondary" size="sm" onClick={fetchReport} disabled={loading}>
             <RefreshCw size={14} className={loading ? 'animate-spin' : ''} /> Refresh
           </Button>
           <Button size="sm" onClick={exportCsv} disabled={!changes.length}>
@@ -108,9 +108,10 @@ export default function Reports() {
 
       <Panel className="p-5 sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
-          <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-1">
+          <div data-selection="period" role="tablist" aria-label="Report period" className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-1">
             <button
               type="button"
+              role="tab" aria-controls="period-panel" tabIndex={mode==="day"?0:-1} aria-selected={mode==="day"} data-anim={mode === 'day' ? "hop" : undefined}
               onClick={() => setMode('day')}
               className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors ${mode === 'day' ? 'bg-navy text-white' : 'text-slate-600 hover:text-navy'}`}
             >
@@ -118,6 +119,7 @@ export default function Reports() {
             </button>
             <button
               type="button"
+              role="tab" aria-controls="period-panel" tabIndex={mode==="range"?0:-1} aria-selected={mode==="range"} data-anim={mode === 'range' ? "hop" : undefined}
               onClick={() => setMode('range')}
               className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors ${mode === 'range' ? 'bg-navy text-white' : 'text-slate-600 hover:text-navy'}`}
             >
@@ -125,13 +127,13 @@ export default function Reports() {
             </button>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <button type="button" onClick={() => { setMode('day'); setSelectedDate(todayIso()) }} className="rounded-md border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-600 hover:border-navy hover:text-navy">Daily (Today)</button>
-            <button type="button" onClick={() => applyPreset(7)} className="rounded-md border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-600 hover:border-navy hover:text-navy">Weekly (Last 7 days)</button>
-            <button type="button" onClick={() => applyPreset(30)} className="rounded-md border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-600 hover:border-navy hover:text-navy">Monthly (Last 30 days)</button>
+            <button data-anim="fill" type="button" onClick={() => { setMode('day'); setSelectedDate(todayIso()) }} className="rounded-md border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-600 hover:border-navy hover:text-navy">Daily (Today)</button>
+            <button data-anim="fill" type="button" onClick={() => applyPreset(7)} className="rounded-md border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-600 hover:border-navy hover:text-navy">Weekly (Last 7 days)</button>
+            <button data-anim="fill" type="button" onClick={() => applyPreset(30)} className="rounded-md border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-600 hover:border-navy hover:text-navy">Monthly (Last 30 days)</button>
           </div>
         </div>
 
-        <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+        <div id="period-panel" role="tabpanel" aria-label="Report dates" className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
           {mode === 'day' ? (
             <label className="block text-xs font-semibold text-slate-600 sm:col-span-2">
               Calendar date
@@ -231,7 +233,7 @@ export default function Reports() {
             </thead>
             <tbody className="divide-y divide-slate-100">
               {changes.map((log) => (
-                <tr key={log.log_id} onClick={() => setExpandedId(expandedId === log.log_id ? null : log.log_id)} className="cursor-pointer align-top hover:bg-blue-50/30">
+                <tr data-row={log.log_id} key={log.log_id} onClick={() => setExpandedId(expandedId === log.log_id ? null : log.log_id)} className="cursor-pointer align-top hover:bg-blue-50/30">
                   <td className="whitespace-nowrap px-5 py-3.5">
                     <p className="text-xs font-semibold text-slate-700">{new Date(log.action_timestamp).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}</p>
                     <p className="mt-0.5 text-xs text-slate-400">{new Date(log.action_timestamp).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</p>

@@ -1,7 +1,7 @@
-import {useBuildSync} from '../context/BuildSyncContext'
+import {useCapstone} from '../context/CapstoneContext'
 import {Records,Summary,create,edit,action,requestForm} from '../components/Records'
 export default function SiteDashboard({page,title,go}){
-  const {rows}=useBuildSync()
+  const {rows}=useCapstone()
   const progress=r=>[r.status!=='Certified'&&edit('Update progress','milestones/'+r.milestone_id,'completion_pct')]
   const confirm=r=>[r.po_status!=='Issued'&&!r.received_at&&action('Confirm receipt','purchase-orders/'+r.po_id+'/receive')]
   const deliveries=rows('purchase-orders').filter(r=>!r.received_at)

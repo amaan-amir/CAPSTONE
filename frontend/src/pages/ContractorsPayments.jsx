@@ -1,7 +1,7 @@
-import {useBuildSync,formatMoney} from '../context/BuildSyncContext'
+import {useCapstone,formatMoney} from '../context/CapstoneContext'
 import {Records,Summary,create,edit,action,voucher} from '../components/Records'
 export default function FinanceDashboard({page,title,go}){
-  const {rows}=useBuildSync()
+  const {rows}=useCapstone()
   const certificates=rows('payment-certificates').filter(c=>c.payment_status==='Approved')
   const orders=rows('purchase-orders').filter(o=>o.po_status==='Delivered')
   const variance=rows('finance/variance')

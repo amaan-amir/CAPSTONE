@@ -16,7 +16,7 @@ const refresh = Number(env.REFRESH_DAYS || 7) * 86400
 if (![rounds,access,refresh].every(Number.isSafeInteger) || rounds < 12 || rounds > 16 ||
     access < 1 || access > 900 || refresh < access || refresh > 604800) throw new Error('Invalid auth settings')
 export const cookie = {
-  path: '/api', httpOnly: true, sameSite: 'strict',
+  path: '/', httpOnly: true, sameSite: 'strict',
   secure: env.NODE_ENV === 'production' || env.COOKIE_SECURE === 'true',
 }
 export const wrap = fn => (req,res,next) => Promise.resolve(fn(req,res,next)).catch(next)
@@ -39,7 +39,7 @@ export const authenticate = wrap(async (req,res,next) => {
     .execute('dbo.usp_auth_verify')
   req.user = result.recordset[0]
   if (!req.user) throw apiError('Session expired. Please sign in.',401)
-  if (req.user.must_change_password && !['/auth/me','/auth/change-password','/auth/logout'].includes(req.path)) {
+  if (req.user.must_change_password && !['/auth/me','/auth/change-password','/auth/logout'].includes(req.path.replace(/^\/admin/,''))) {
     throw apiError('Change your temporary password first.',403)
   }
   req.userRole = req.user.role
@@ -58,6 +58,8 @@ export async function issue(req,res,id) {
   const jwtAccess = jwt.sign({sid:String(result.recordset[0].token_id)},accessKey,
     {...jwtOptions,subject:String(id),audience:'access',expiresIn:access})
   req.afterCommit = () => {
+    res.clearCookie('access',{...cookie,path:'/api'})
+    res.clearCookie('refresh',{...cookie,path:'/api'})
     res.cookie('access',jwtAccess,{...cookie,maxAge:access*1000})
     res.cookie('refresh',token,{...cookie,maxAge:refresh*1000})
   }

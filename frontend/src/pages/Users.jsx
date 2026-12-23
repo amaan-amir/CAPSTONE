@@ -1,5 +1,6 @@
+import { submission } from '../animations.js'
 import { useEffect, useState } from 'react'
-import { useBuildSync } from '../context/BuildSyncContext'
+import { useCapstone } from '../context/CapstoneContext'
 import { apiRequest } from '../data/api'
 import { roles } from '../data/appConfig'
 import { Button, Panel, inputClass } from '../components/Ui'
@@ -7,7 +8,7 @@ import Modal from '../components/Modal'
 import { Password } from './LoginPage'
 
 export default function Users() {
-  const {user,data,refresh} = useBuildSync()
+  const {user,data,refresh} = useCapstone()
   const [list,setList] = useState([])
   const [editing,setEditing] = useState(null)
   const [reset,setReset] = useState(false)
@@ -22,7 +23,8 @@ export default function Users() {
     setReset(password)
     setEditing({...item,role:item.account_status==='Pending'?'':item.role})
   }
-  async function save(item,body,password=false) {
+  async function save(item,body,password=false,source) {
+    const finish = submission(source)
     setBusy(true)
     setError('')
     setNotice('')
@@ -33,17 +35,18 @@ export default function Users() {
       setEditing(null)
       setNotice(password?'Temporary password saved. The user must change it at sign-in.':'Account updated.')
       await Promise.all([load(),refresh()])
-    } catch (e) { setError(e.message) } finally { setBusy(false) }
+      finish(true)
+    } catch (e) { finish(false); setError(e.message) } finally { setBusy(false) }
   }
   function submit(e) {
     e.preventDefault()
     const form = Object.fromEntries(new FormData(e.currentTarget))
-    if (reset) return save(editing,{password:form.password},true)
+    if (reset) return save(editing,{password:form.password},true,e.currentTarget)
     const body = {role:editing.role,account_status:'Active',
       manager_id:Number(form.manager_id)||null}
     if (form.manager_id==='new') body.new_manager = {phone:form.phone,certification_no:form.certification_no,
       approval_authority_limit:Number(form.limit)}
-    save(editing,body)
+    save(editing,body,false,e.currentTarget)
   }
   const alert = error && <p role="alert" className="rounded-lg bg-rose-50 p-3 text-sm text-rose-800">{error}</p>
   return <Panel className="space-y-4 p-5">
@@ -53,14 +56,14 @@ export default function Users() {
     {!editing && alert}
     <div className="overflow-x-auto"><table className="w-full text-left text-sm">
       <thead><tr><th>Account</th><th>Role</th><th>Status</th><th>Actions</th></tr></thead>
-      <tbody>{list.map(item=><tr key={item.user_id}>
+      <tbody>{list.map(item=><tr data-row={item.user_id} key={item.user_id}>
         <td><strong>{item.full_name}</strong><p className="text-xs text-slate-600">{item.email}</p></td>
         <td>{item.account_status==='Pending'?'Unassigned':item.role}</td>
         <td><span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold">{item.account_status}</span></td>
         <td>{item.user_id===user.user_id?'Your account':<div className="flex flex-wrap gap-2">
-          <Button size="sm" disabled={busy} onClick={()=>open(item)}>{item.account_status==='Active'?'Edit access':item.account_status==='Disabled'?'Re-enable':'Approve'}</Button>
+          <Button data-anim="brackets" size="sm" disabled={busy} onClick={()=>open(item)}>{item.account_status==='Active'?'Edit access':item.account_status==='Disabled'?'Re-enable':'Approve'}</Button>
           {['Active','Pending'].includes(item.account_status) && <Button size="sm" variant="secondary" disabled={busy}
-            onClick={()=>save(item,{account_status:item.account_status==='Active'?'Disabled':'Rejected'})}>{item.account_status==='Active'?'Disable':'Reject'}</Button>}
+            data-anim="sent" onClick={event=>save(item,{account_status:item.account_status==='Active'?'Disabled':'Rejected'},false,event.currentTarget)}>{item.account_status==='Active'?'Disable':'Reject'}</Button>}
           {item.account_status==='Active' && <Button size="sm" variant="subtle" disabled={busy} onClick={()=>open(item,true)}>Reset password</Button>}
         </div>}</td>
       </tr>)}</tbody>
@@ -87,7 +90,7 @@ export default function Users() {
           </>}
         </>}
         {alert}
-        <Button disabled={busy} type="submit">{busy?'Saving...':reset?'Set temporary password':'Save and activate'}</Button>
+        <div className="form-actions"><Button type="button" variant="secondary" disabled={busy} onClick={()=>setEditing(null)}>Cancel</Button><Button disabled={busy} type="submit">{reset?'Set temporary password':'Save and activate'}</Button></div>
       </form>}
     </Modal>
   </Panel>

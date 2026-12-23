@@ -1,13 +1,13 @@
 import { useMemo, useState } from 'react'
 import { Activity, ArrowDownWideNarrow, Filter, Search, ShieldCheck } from 'lucide-react'
-import { useBuildSync } from '../context/BuildSyncContext'
+import { useCapstone } from '../context/CapstoneContext'
 import { Panel, SectionHeading, inputClass } from '../components/Ui'
 import Badge from '../components/Badge'
 
 const actionTypes = ['INSERT', 'UPDATE', 'DELETE']
 
 export default function AuditLogs() {
-  const { data, activeProjectId } = useBuildSync()
+  const { data, activeProjectId } = useCapstone()
   const [query, setQuery] = useState('')
   const [tableFilter, setTableFilter] = useState('All tables')
   const [roleFilter, setRoleFilter] = useState('All roles')
@@ -50,7 +50,7 @@ export default function AuditLogs() {
           <table className="table-history w-full min-w-[980px] text-left">
             <thead className="bg-slate-50"><tr className="text-xs font-bold uppercase tracking-wider text-slate-400"><th className="px-5 py-3">Timestamp</th><th className="px-3 py-3">Role</th><th className="px-3 py-3">Action</th><th className="px-3 py-3">Table affected</th><th className="px-3 py-3">Record ID</th><th className="px-3 py-3">Previous value</th><th className="px-3 py-3">New value</th></tr></thead>
             <tbody className="divide-y divide-slate-100">
-              {filtered.map((log) => <tr key={log.log_id} onClick={() => setExpanded(expanded === log.log_id ? '' : log.log_id)} className="cursor-pointer align-top hover:bg-blue-50/30">
+              {filtered.map((log) => <tr data-row={log.log_id} key={log.log_id} onClick={() => setExpanded(expanded === log.log_id ? '' : log.log_id)} className="cursor-pointer align-top hover:bg-blue-50/30">
                 <td className="whitespace-nowrap px-5 py-3.5"><p className="text-xs font-semibold text-slate-700">{new Date(log.action_timestamp).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}</p><p className="mt-1 text-xs text-slate-400">{new Date(log.action_timestamp).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</p></td>
                 <td className="px-3 py-3.5 text-xs font-medium text-slate-600">{log.user_role}{log.user_id && <span className="block text-xs text-slate-500">User #{log.user_id}</span>}</td>
                 <td className="px-3 py-3.5"><span className={`rounded-md px-2 py-1 text-xs font-bold ${log.action_type === 'INSERT' ? 'bg-emerald-50 text-emerald-700' : log.action_type === 'DELETE' ? 'bg-rose-50 text-rose-700' : 'bg-blue-50 text-blue-700'}`}>{log.action_type}</span></td>

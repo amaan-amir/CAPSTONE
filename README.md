@@ -149,6 +149,22 @@ SQL Server ownership chaining allows a granted view or static stored procedure t
 
 The SQL credentials belong to a trusted application service. They must never be given to end users. SESSION_CONTEXT alone cannot authenticate a person with a direct SQL login. Business users have no SQL logins. Use a separate migration principal. The runtime service needs IMPERSONATE on the five cap_* principals, EXECUTE on the private usp_auth_* procedures and get_change_report, SELECT on vw_admin_users and vw_admin_audit_logs for administrative endpoints, access to resolve role IDs, plus the administrative account, manager creation, assignment cleanup and revocation permissions used by routes/users.js. Keep these service privileges separate from business roles. The private authentication procedures run before role selection or for session maintenance. No business principal receives credential access.
 
+## Admin Portal (`/admin`)
+
+The Admin Portal is mounted at `/admin` (with its dedicated login at `/admin/login` and API under `/api/admin/*`).
+
+- **Database migration:** Run `node backend/scripts/migrate-auth.js --admin` (or execute `database/09_admin_portal.sql` in SSMS after `07_roles_views.sql`).
+- Set `ADMIN_SEED_EMAIL` and a unique `ADMIN_SEED_PASSWORD` in `backend/.env`, then run `node backend/scripts/seed-admin.js` to create or update the demo admin account.
+- **Security:** Server-side `adminPage` gate redirects unauthenticated visitors to `/admin/login` and returns `403 Access denied` to non-Admin users. State-changing `/api/admin/*` requests require a valid `X-CSRF-Token` header (`GET /api/auth/csrf`), enforce a 30-minute idle session timeout (`refresh_tokens.last_activity_at`), log Admin logins/logouts to `audit_logs`, and require a mandatory `reason` (`change_reason`) on every edit/delete.
+- **Route Map:**
+  - `/admin` — Admin Dashboard (KPIs, budget & 14-day activity charts, table counts, recent changes feed)
+  - `/admin/data/:table` — Data Manager for all 15 tables (`projects`, `milestones`, `project_assignments`, `subcontractors`, `contracts`, `site_inspections`, `suppliers`, `purchase_requests`, `purchase_orders`, `budget_allocations`, `payment_certificates`, `project_managers`, `users`, `roles`, `audit_logs`) with server-side search, filtering, sorting, paging, FK dropdowns, row detail drawer, and CSV export
+  - `/admin/history` — Change History Viewer (`usp_audit_search` + `audit_fields` `OPENJSON` diff, `Asia/Karachi` PKT conversion, timeline & table views, CSV export)
+  - `/admin/users` — User Management (approve/reject signups, assign roles, link managers, disable accounts, reset passwords)
+- **Additional ERD Deviations (`09_admin_portal.sql`):**
+  - `audit_logs.change_reason NVARCHAR(255) NULL` — stores the mandatory admin reason for edits/deletes (passed via `SESSION_CONTEXT('change_reason')`).
+  - `refresh_tokens.last_activity_at DATETIME2 NOT NULL` — tracks Admin idle session timeout.
+
 ## Verification
 
 Run on a development instance with permission to create a disposable database. Execute from the project root:
@@ -169,6 +185,6 @@ For SQL checks alone use `node backend/scripts/check-auth.js --sql-only`. The ru
 
 - SQL: database/07_roles_views.sql and database/08_role_view_tests.sql.
 - Backend: backend/.env.example, backend/config/permissions.js, backend/controllers/entities.js, backend/middleware/auth.js, backend/middleware/requestContext.js, backend/middleware/errors.js, backend/routes/api.js, backend/routes/auth.js, backend/routes/users.js, backend/scripts/migrate-auth.js, backend/scripts/seed-users.js and backend/scripts/check-auth.js.
-- Frontend under frontend/src: App.jsx, data/appConfig.js, context/BuildSyncContext.jsx, components/Sidebar.jsx, components/Topbar.jsx and components/Records.jsx.
+- Frontend under frontend/src: App.jsx, data/appConfig.js, context/CapstoneContext.jsx, components/Sidebar.jsx, components/Topbar.jsx and components/Records.jsx.
 - Pages under frontend/src/pages: Dashboard.jsx (Admin), ProjectsMilestones.jsx (manager), Procurement.jsx (procurement), BudgetInspections.jsx (engineer), ContractorsPayments.jsx (finance), AuditLogs.jsx, Reports.jsx, Users.jsx, LandingPage.jsx and LoginPage.jsx.
 - README.md, local private backend/.env demo variables and the generated frontend/dist build. The source distribution excludes private settings, build output, node_modules and prior archives.

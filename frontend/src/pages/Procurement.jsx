@@ -1,8 +1,8 @@
-import {useBuildSync} from '../context/BuildSyncContext'
+import {useCapstone} from '../context/CapstoneContext'
 import {Records,Summary,create,edit,action,supplierFields} from '../components/Records'
 
 export default function Procurement({page,title,go}){
-  const {rows}=useBuildSync()
+  const {rows}=useCapstone()
   const orders=rows('purchase-orders')
   const outstanding=rows('purchase-requests').filter(r=>!orders.some(o=>o.request_id===r.request_id))
   const open=orders.filter(o=>o.po_status==='Issued')

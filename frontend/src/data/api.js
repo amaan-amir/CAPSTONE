@@ -1,5 +1,12 @@
+let csrf
+async function token() {
+  csrf ??= fetch('/api/auth/csrf',{cache:'no-store'}).then(r=>r.json()).then(r=>r.token).catch(e=>{csrf=null;throw e})
+  return csrf
+}
 let refreshing
 export async function apiRequest(path, options = {}, retry = true) {
+  const method = (options.method || 'GET').toUpperCase()
+  const header = ['GET','HEAD','OPTIONS'].includes(method) ? {} : { 'X-CSRF-Token': await token() }
   let response
   try {
     response = await fetch(`/api${path}`, {
@@ -7,16 +14,16 @@ export async function apiRequest(path, options = {}, retry = true) {
       ...options,
       headers: {
         ...(options.body ? { 'Content-Type': 'application/json' } : {}),
-        ...options.headers,
+        ...header,...options.headers,
       },
     })
   } catch (error) {
     throw new Error('Cannot reach the CAPSTONE server. Check that SQL Server and the backend are running.')
   }
 
-  if (response.status === 401 && !['/auth/login','/auth/signup','/auth/refresh'].includes(path)) {
+  if (response.status === 401 && !['/admin/login','/admin/auth/refresh'].includes(path) && !['/auth/login','/auth/signup','/auth/refresh'].includes(path)) {
     if (retry) {
-      refreshing ||= apiRequest('/auth/refresh',{method:'POST'},false).finally(()=>{ refreshing = null })
+      refreshing ||= apiRequest(location.pathname.startsWith('/admin')?'/admin/auth/refresh':'/auth/refresh',{method:'POST'},false).finally(()=>{ refreshing = null })
       try {
         await refreshing
         return apiRequest(path,options,false)
@@ -33,6 +40,7 @@ export async function apiRequest(path, options = {}, retry = true) {
     throw new Error(`The server returned an invalid response (${response.status}).`)
   }
   if (!response.ok) {
+    if(payload.code==='CSRF') csrf=null
     const failure = new Error(payload.error || `Request failed (${response.status}).`)
     failure.code = payload.code
     failure.status = response.status

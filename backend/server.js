@@ -1,3 +1,5 @@
+import admin from './routes/admin.js'
+import {adminPage,adminSession,csrfToken,csrf,reason} from './middleware/admin.js'
 import helmet from 'helmet'
 import cookieParser from 'cookie-parser'
 import { rateLimit } from 'express-rate-limit'
@@ -43,7 +45,7 @@ const corsOptions = {
 app.use(helmet({contentSecurityPolicy:{directives:{'upgrade-insecure-requests':process.env.NODE_ENV==='production'?[]:null}}}))
 app.use(cookieParser())
 app.use('/api',cors(corsOptions))
-app.use('/api/auth',rateLimit({windowMs: 15*60*1000,limit:100,standardHeaders:true,legacyHeaders:false,
+app.use(['/api/auth','/api/admin/login','/api/admin/auth'],rateLimit({windowMs: 15*60*1000,limit:100,standardHeaders:true,legacyHeaders:false,
   message:{error:'Too many attempts. Please try again later.'}}))
 app.use(express.json({ limit: '1mb' }))
 app.use('/api', (_req, res, next) => {
@@ -57,13 +59,23 @@ app.use((req, res, next) => {
   })
   next()
 })
+app.get('/api/auth/csrf',csrfToken)
 app.use('/api', attachRequestContext(pool))
+app.post('/api/admin/login',csrf,(req,res,next)=>{req.adminLogin=true;req.url='/login';publicAuth(req,res,next)})
+app.post(['/api/auth/refresh','/api/admin/auth/refresh'],csrf)
+app.post('/api/admin/auth/refresh',(req,res,next)=>{req.url='/refresh';publicAuth(req,res,next)})
 app.use('/api/auth', publicAuth)
-app.use('/api', authenticate)
+app.use('/api', authenticate,adminSession)
+app.use('/api/admin',authorize('Admin'))
+app.use('/api/admin/auth',privateAuth)
+app.use('/api/admin/users',reason,users)
+app.use('/api/admin',admin,notFound)
 app.use('/api/auth', privateAuth)
-app.use('/api/users',authorize(...actions.users),users)
+app.use('/api/users',authorize(...actions.users),reason,users)
+app.use('/api',(req,res,next)=>req.user.role==='Admin'?reason(req,res,next):next())
 app.use('/api',api)
 app.use('/api', notFound)
+app.use('/admin',adminPage)
 app.use(express.static(frontendDirectory, { index: false }))
 app.get('*', (req, res, next) => {
   res.sendFile(path.join(frontendDirectory, 'index.html'), (error) => {

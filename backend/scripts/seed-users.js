@@ -3,7 +3,7 @@ import pool, { sql } from '../config/db.js'
 import { hashPassword } from '../middleware/auth.js'
 
 export const demos = [
-  ['admin','Admin','Imran Khalid',null],
+  ['admin','Admin','Amaan Amir',null],
   ['manager','Project Manager','Ayesha Rahman',1],
   ['procurement','Procurement Officer','Sara Ahmed',null],
   ['engineer','Site Engineer','Zain Ahmed',null],

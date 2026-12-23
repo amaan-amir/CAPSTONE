@@ -43,6 +43,7 @@ publicAuth.post('/login',wrap(async (req,res) => {
     }
     return res.status(401).json({error:'Invalid email or password'})
   }
+  if(req.adminLogin && row.role!=='Admin') throw apiError('Access denied. An Admin account is required.',403)
   const {password_hash,account_status,locked,...user} = row
   await req.setActor(user)
   await req.db.request().input('id',sql.Int,user.user_id).input('role',sql.NVarChar(50),user.role)
@@ -65,6 +66,9 @@ publicAuth.post('/refresh',wrap(async (req,res) => {
 
 privateAuth.get('/me',(req,res)=>res.json({data:req.user}))
 privateAuth.post('/logout',wrap(async (req,res)=>{
+  if(req.user.role==='Admin') await req.db.request().input('actor',sql.Int,req.user.user_id)
+    .query(`INSERT dbo.audit_logs(user_id,user_role,action_type,table_affected,record_id_affected,new_value)
+      VALUES(@actor,'Admin','UPDATE','users',@actor,N'{"event":"Logout"}')`)
   await req.db.request().input('sid',sql.BigInt,req.sessionId)
     .execute('dbo.usp_auth_logout')
   req.afterCommit = () => {

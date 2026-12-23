@@ -1,5 +1,5 @@
 {
-  "name": "buildsync-backend",
+  "name": "capstone-backend",
   "private": true,
   "type": "module",
   "scripts": {

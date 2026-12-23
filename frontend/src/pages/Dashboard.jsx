@@ -1,4 +1,4 @@
-import {useBuildSync} from '../context/BuildSyncContext'
+import {useCapstone} from '../context/CapstoneContext'
 import {Records,Summary,create,edit,supplierFields,subcontractorFields} from '../components/Records'
 
 const setup={
@@ -8,7 +8,7 @@ const setup={
   subcontractors:['subcontractor','subcontractor_id',subcontractorFields],
 }
 export default function AdminDashboard({page,title,go}){
-  const {data,rows}=useBuildSync()
+  const {data,rows}=useCapstone()
   if(page==='overview'){
     const pending=data.users.filter(u=>u.account_status==='Pending')
     return <Summary title="System oversight" subtitle="Review access requests, site staffing and system activity."

@@ -16,7 +16,8 @@ export async function migrate(db, file="06_auth.sql") {
   }
 }
 if (process.argv[1]?.endsWith('migrate-auth.js')) {
-  try { await pool.connect(); if (process.argv.includes('--roles')) await migrate(pool,'07_roles_views.sql')
+  try { await pool.connect(); if (process.argv.includes('--admin')) await migrate(pool,'09_admin_portal.sql')
+    else if (process.argv.includes('--roles')) await migrate(pool,'07_roles_views.sql')
     else if ((await pool.request().query("SELECT OBJECT_ID('dbo.vw_actor') id")).recordset[0].id) throw new Error('Role views already installed. Do not downgrade authentication.')
     else await migrate(pool)
     console.log('Migration complete.') }

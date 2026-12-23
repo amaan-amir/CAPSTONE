@@ -1,0 +1,234 @@
+/* Shared timing and non-interactive decoration */
+
+:is([data-anim=fill],[data-anim=roll],[data-anim=brackets],[data-anim=pen],[data-anim=hop],[data-anim=sent]) {
+  position: relative;
+}
+[data-anim]::before, [data-anim]::after, .motion-layer, .motion-line,
+.motion-message { pointer-events: none; }
+
+/* 1. Arrow relay inside the original SVG viewport */
+[data-anim=relay] svg { overflow: hidden; }
+[data-anim=relay] svg > * { transition: transform var(--motion-step) var(--motion-ease); }
+[data-anim=relay] svg > [data-copy] { transform: translateX(-100%); }
+[data-anim=relay]:not(:disabled):is(:hover,:focus-visible,:active) svg > * { transform: translateX(100%); }
+[data-anim=relay]:not(:disabled):is(:hover,:focus-visible,:active) svg > [data-copy] { transform: none; }
+
+/* 2. Overlay letters leave text metrics and the accessible label intact. */
+.motion-layer { position: absolute; overflow: hidden; white-space: pre; line-height: 1.3; }
+.motion-layer span {
+  display: inline-block;
+  text-shadow: 0 1.3em currentColor;
+  animation: letter-up var(--motion-step) var(--motion-ease) var(--lag) both;
+}
+@keyframes letter-up { to { transform: translateY(-100%); } }
+[data-rolling] { -webkit-text-fill-color: transparent; }
+[data-rolling] .motion-layer { -webkit-text-fill-color: currentColor; }
+
+/* 3. Corner fill */
+[data-anim=fill] { isolation: isolate; overflow: hidden; }
+[data-anim=fill]::before {
+  content: ""; position: absolute; inset: 0; z-index: -1;
+  background: rgb(var(--navy)); transform: scale(0); transform-origin: bottom left;
+  transition: transform var(--motion-step) var(--motion-ease);
+}
+button[data-anim=fill]:enabled:is(:hover,:focus-visible,:active) { color: rgb(var(--surface)); text-decoration: none; }
+[data-anim=fill]:enabled:is(:hover,:focus-visible,:active)::before { transform: scale(1); }
+.landing-hero .max-w-xl button[data-anim=fill]::before { background: rgb(var(--surface)); }
+.landing-hero .max-w-xl button[data-anim=fill]:enabled:is(:hover,:focus-visible,:active) {
+  color: rgb(var(--navy)); text-decoration: none;
+}
+
+/* 4 and 10. Field outline, KPI trace and drawn navigation underline */
+.motion-line { position: fixed; z-index: 70; overflow: visible; color: rgb(var(--pressed)); }
+.motion-line > * { stroke: currentColor; stroke-width: 2; fill: none; stroke-dasharray: 1;
+  animation: motion-draw var(--motion-draw) var(--motion-ease); }
+@keyframes motion-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+[data-anim=pen] .motion-line { position: absolute; top: 100%; left: 0; width: 100%; height: 7px; }
+
+/* 5. Dashboard and project cards */
+[data-anim=tilt] { transition: transform var(--motion-step) var(--motion-ease), box-shadow var(--motion-step); }
+:is(section,button)[data-anim=tilt]:is([data-lift],:focus-visible,:active) {
+  transform: perspective(850px) translateY(-3px) rotateX(var(--rx,0deg)) rotateY(var(--ry,0deg));
+  box-shadow: var(--float);
+}
+
+/* 6. Brackets fit into existing padding */
+[data-anim=brackets]::before, [data-anim=brackets]::after {
+  position: absolute; top: 50%; opacity: 0;
+  transition: opacity var(--motion-fast), transform var(--motion-step) var(--motion-ease);
+}
+[data-anim=brackets]::before { content: "[" / ""; left: var(--edge,3px); transform: translate(-5px,-50%); }
+[data-anim=brackets]::after { content: "]" / ""; right: var(--edge,3px); transform: translate(5px,-50%); }
+a[data-anim=brackets], footer [data-anim=brackets] { --edge: -8px; }
+[data-anim=brackets]:not(:disabled):is(:hover,:focus-visible,:active)::before,
+[data-anim=brackets]:not(:disabled):is(:hover,:focus-visible,:active)::after { opacity: 1; transform: translate(0,-50%); }
+
+/* 7. Status is driven by the request, never by an animation timer. */
+[data-state] { -webkit-text-fill-color: transparent; }
+[data-state=busy] { cursor: progress; }
+[data-state]::after {
+  position: absolute; inset: 0; display: grid; place-items: center;
+  -webkit-text-fill-color: currentColor; border-radius: inherit;
+}
+[data-state=busy]::after {
+  content: ""; margin: auto; width: 1em; height: 1em; border-radius: 50%;
+  border: 2px solid currentColor; border-right-color: transparent;
+  animation: motion-spin var(--motion-long) linear infinite;
+}
+@keyframes motion-spin { to { transform: rotate(1turn); } }
+[data-state=error]::after { content: "Retry"; }
+[data-state=done]::after { content: "\2713 Done"; }
+.motion-message {
+  position: fixed; z-index: var(--layer-toast); bottom: 1.5rem; left: 50%; transform: translateX(-50%);
+  background: rgb(var(--navy)); color: rgb(var(--surface)); border-radius: var(--radius);
+  padding: .65rem 1rem; box-shadow: var(--float); font-size: .875rem;
+  animation: motion-in var(--motion-step) var(--motion-ease);
+}
+@keyframes motion-in { from { opacity: 0; transform: translate(-50%,6px); } }
+
+/* 8. Only the marker moves, never the text or hit target. */
+aside button.nav-current[data-anim=hop] { box-shadow: none; }
+
+/* 9. Add control reflects its own modal */
+[data-anim=plus] svg { transition: transform var(--motion-step) var(--motion-ease); }
+[data-anim=plus][aria-expanded=true] svg { transform: rotate(45deg); }
+
+@media (prefers-reduced-motion: reduce) {
+  .motion-layer { display: none; }
+  [data-rolling] { -webkit-text-fill-color: currentColor; }
+  [data-anim=tilt], [data-anim=relay] svg > * { transform: none !important; }
+  [data-anim=relay] [data-copy] { display: none; }
+  [data-state=busy]::after { content: "..."; border: 0; }
+}
+@media print { .motion-line, .motion-message { display: none; } }
+
+/* Second pass. Individual scale and translate preserve existing transforms. */
+
+button:enabled {
+  transition: scale var(--motion-fast) var(--motion-hop), box-shadow var(--motion-fast),
+    color var(--motion-fast), background-color var(--motion-fast), border-color var(--motion-fast);
+}
+button:enabled:active { scale: .96; box-shadow: none; }
+button[aria-label="Close navigation"]:active { scale: 1; }
+
+/* Shared sliding selection for sidebar and tablists */
+[data-selection] { position: relative; isolation: isolate; }
+.motion-marker {
+  position: absolute; top: 0; left: 0; pointer-events: none; transform-origin: left top;
+  width: 3px; height: var(--marker-height); background: rgb(var(--accent));
+  transition: transform var(--motion-long) var(--motion-hop);
+}
+[role=tablist] .motion-marker { width: 1px; height: 3px; }
+[role=tablist] button { background: transparent; box-shadow: none; color: rgb(var(--slate-600)); }
+[role=tablist] [aria-selected=true] { color: rgb(var(--navy)); }
+[role=tabpanel], [data-screen] { overflow-wrap: anywhere; }
+
+/* Counter keeps the final, accessible number in flow */
+[data-count] { position: relative; font-variant-numeric: tabular-nums; }
+[data-frame] { -webkit-text-fill-color: transparent; }
+[data-frame]::before {
+  content: attr(data-frame) / ""; position: absolute; inset: 0;
+  -webkit-text-fill-color: currentColor; overflow: hidden;
+}
+
+/* Project disclosure */
+[data-expand] span { transition: rotate var(--motion-step) var(--motion-ease); font-size: 1.25rem; }
+[data-expand][aria-expanded=true] span { rotate: 45deg; }
+.motion-details {
+  display: grid; grid-template-rows: 0fr; opacity: 0;
+  transition: grid-template-rows var(--motion-step) var(--motion-ease), opacity var(--motion-step);
+}
+.motion-details > div { min-height: 0; overflow: hidden; }
+
+.motion-details[aria-hidden=false] { grid-template-rows: 1fr; opacity: 1; }
+[data-expand] + .motion-details { margin-top: 0 !important; }
+.motion-details > div > p:first-child { padding-top: .75rem; }
+
+/* Desktop attraction and spotlight */
+button[data-anim=magnetic]:enabled {
+  transition: translate var(--motion-step) var(--motion-hop), scale var(--motion-fast), background-color var(--motion-fast);
+  translate: var(--pull-x,0px) var(--pull-y,0px);
+}
+[data-anim=spot] { position: relative; isolation: isolate; }
+[data-anim=spot]::after {
+  content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+  background: radial-gradient(circle 190px at var(--mx,50%) var(--my,50%),rgb(var(--accent) / .13),transparent);
+  opacity: 0; transition: opacity var(--motion-step);
+}
+[data-anim=spot]:is([data-lit],:focus-visible,:active)::after { opacity: 1; }
+
+/* Icon transitions, extending plus to cross */
+[data-morph] { display: inline-grid; place-items: center; }
+[data-morph] > svg { grid-area: 1 / 1; }
+[data-morph] svg, [data-chevron], [data-sort] {
+  transition: rotate var(--motion-step) var(--motion-ease), opacity var(--motion-fast);
+}
+[data-morph] svg:last-child, [data-morph]:is([aria-pressed=true],[aria-expanded=true]) svg:first-child {
+  rotate: -65deg; opacity: 0;
+}
+[data-morph]:is([aria-pressed=true],[aria-expanded=true]) svg:last-child { rotate: 0deg; opacity: 1; }
+[data-chevron=true], [data-sort=desc] { rotate: 180deg; }
+[data-sort=off] { opacity: 0; }
+@media (min-width: 1024px) { [data-morph][aria-label="Open navigation"] { display: none; } }
+
+/* Icon label is a fixed overlay outside scrollable tables */
+.motion-tip {
+  position: fixed; pointer-events: none; z-index: 95; transform-origin: right center;
+  color: rgb(var(--surface)); background: rgb(var(--navy)); border-radius: var(--radius);
+  padding: .35rem .65rem; font-size: .75rem; font-weight: 600; opacity: 0; transform: scaleX(.5);
+  transition: opacity var(--motion-fast),transform var(--motion-fast) var(--motion-ease);
+}
+.motion-tip[data-open] { opacity: 1; transform: none; }
+
+/* Reorder and hide controls affect local dashboard preferences only */
+[data-widgets] > * { position: relative; }
+.widget-tools { display: flex; justify-content: flex-end; gap: .5rem; margin-top: .5rem; }
+.widget-tools button, .widget-reset {
+  font: inherit; font-size: .75rem; line-height: 1.5rem; color: rgb(var(--slate-600));
+  padding: 0 .45rem; border-radius: var(--radius);
+}
+.widget-tools button:is(:hover,:focus-visible,:active), .widget-reset { background: rgb(var(--slate-100)); }
+[data-grip] { touch-action: none; cursor: grab; user-select: none; }
+[data-widgets] > [data-drag] { z-index: 4; box-shadow: var(--float); scale: 1.035; pointer-events: none; }
+.motion-gap { pointer-events: none; position: fixed; border: 2px dashed rgb(var(--accent)); border-radius: var(--panel); }
+.widget-reset { grid-column: 1 / -1; justify-self: end; order: 999; }
+.widget-undo {
+  position: fixed; bottom: 1rem; left: 50%; translate: -50% 0; z-index: var(--layer-motion);
+  display: flex; align-items: center; gap: 1rem; padding: .7rem 1rem; overflow: hidden;
+  background: rgb(var(--navy)); color: rgb(var(--surface)); border-radius: var(--radius);
+  box-shadow: var(--float); font-size: .875rem; white-space: nowrap;
+}
+.widget-undo button { color: rgb(var(--accent)); font-weight: 700; padding: .3rem; }
+.widget-undo::after { content: ""; position: absolute; inset: auto 0 0; height: 3px; background: rgb(var(--accent));
+  transform-origin: left; animation: widget-time var(--motion-undo) linear forwards; }
+@keyframes widget-time { to { transform: scaleX(0); } }
+.motion-ghost { position: fixed; pointer-events: none; z-index: 5; overflow: hidden; }
+@media (prefers-reduced-motion:reduce) {
+  button:enabled:active, [data-widgets] > [data-drag] { scale: 1; }
+  button[data-anim=magnetic]:enabled { translate: none; }
+  [data-anim=spot]::after, .widget-undo::after { display: none; }
+}
+@media print { .widget-tools,.widget-reset,.widget-undo,.motion-tip,.motion-ghost { display: none; } }
+
+@media (prefers-reduced-motion:no-preference) {
+  :root:has([data-screen])::view-transition-group(root),
+  :root:has([data-screen])::view-transition-old(root),
+  :root:has([data-screen])::view-transition-new(root) { animation: none; }
+  ::view-transition-old(workspace) { display: none; }
+  ::view-transition-new(workspace) { animation: screen-in var(--motion-page) var(--motion-ease); }
+  ::view-transition { pointer-events: none; }
+}
+@keyframes screen-in { from { transform: translateX(var(--travel)); opacity: .55; } }
+
+/* Decorative cursor, installed only by the existing fine-pointer controller. */
+.motion-cursor {
+  position: fixed; inset: 0 auto auto 0; pointer-events: none;
+  z-index: var(--layer-motion); transition: transform var(--motion-fast) var(--motion-ease);
+}
+.motion-cursor::after {
+  content: ""; display: block; margin: -10px; width: 20px; height: 20px;
+  border: 1px solid rgb(var(--blue-600) / .55); border-radius: 50%;
+  transition: transform var(--motion-fast), border-color var(--motion-fast);
+}
+.motion-cursor[data-over]::after { transform: scale(1.45); border-color: rgb(var(--pressed)); }
+@media print, (prefers-reduced-motion:reduce), (any-pointer:coarse) { .motion-cursor { display:none; } }

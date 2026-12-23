@@ -1,5 +1,5 @@
 import { Printer } from 'lucide-react'
-import { formatMoney } from '../context/BuildSyncContext'
+import { formatMoney } from '../context/CapstoneContext'
 import { Button } from './Ui'
 import Badge from './Badge'
 

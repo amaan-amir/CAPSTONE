@@ -1,6 +1,7 @@
+import { submission } from '../animations.js'
 import {useState} from 'react'
 import {Plus,ClipboardList,ChevronRight} from 'lucide-react'
-import {useBuildSync,formatMoney} from '../context/BuildSyncContext'
+import {useCapstone,formatMoney} from '../context/CapstoneContext'
 import {Panel,Button,inputClass,ProgressBar} from './Ui'
 import Badge from './Badge'
 import Modal from './Modal'
@@ -38,14 +39,14 @@ export const requestForm=create('Raise request','purchase-requests','project_id 
 export const voucher={title:'Print voucher',print:true}
 
 function Entry({config,row,close,page}){
-  const {data,save,activeProjectId}=useBuildSync()
+  const {data,save,activeProjectId}=useCapstone()
   const [busy,setBusy]=useState(false)
   const [error,setError]=useState('')
   const [project,setProject]=useState(String(row.project_id|| (activeProjectId==='all'?'':activeProjectId)))
   const [contract,setContract]=useState('')
   const related=r=>String(r.project_id)===project
   const options={
-    project_id:data.projects.map(r=>[r.project_id,r.project_name]),
+    project_id:data.projects.filter(r=>page!=='milestones'||activeProjectId==='all'||related(r)).map(r=>[r.project_id,r.project_name]),
     manager_id:data['project-managers']?.map(r=>[r.manager_id,r.full_name]),
     user_id:data.users?.filter(r=>r.role==='Site Engineer'&&r.account_status==='Active').map(r=>[r.user_id,r.full_name+' · '+r.email]),
     subcontractor_id:data.subcontractors?.map(r=>[r.subcontractor_id,r.company_name]),
@@ -81,9 +82,10 @@ function Entry({config,row,close,page}){
     if(config.issue) body.request_id=row.request_id
     if('reinspection_required' in body) body.reinspection_required=body.reinspection_required==='Yes'
     if(body.contract_id==='') body.contract_id=null
+    const finish = submission(event.currentTarget)
     setBusy(true)
-    try {await save(config.path,config.method||'POST',body);close()}
-    catch(e){setError(e.message);setBusy(false)}
+    try {await save(config.path,config.method||'POST',body);finish(true);close()}
+    catch(e){finish(false);setError(e.message);setBusy(false)}
   }
   return <Modal open title={config.title} description={row.project_name||row.company_name} onClose={()=>!busy&&close()}>
     {config.print?<PrintableVoucher certificate={row} project={row} milestone={row} contract={row} subcontractor={row}/>:
@@ -91,32 +93,49 @@ function Entry({config,row,close,page}){
       {config.fields?config.fields.split(' ').map(field):
         <p className="text-sm text-slate-600">Confirm this action for {row.material_description||row.milestone_name||row.full_name||row.company_name||'this record'}{row.net_payment_due!=null?' · '+formatMoney(row.net_payment_due):row.total_po_value!=null?' · '+formatMoney(row.total_po_value):''}?</p>}
       {error&&<p role="alert" className="rounded-lg bg-rose-50 p-3 text-sm text-rose-800">{error}</p>}
-      <Button disabled={busy} type="submit">{busy?'Saving...':config.title}</Button>
+      <div className="form-actions"><Button type="button" variant="secondary" disabled={busy} onClick={close}>Cancel</Button>
+        <Button disabled={busy} type="submit">{config.title}</Button></div>
     </form>}
   </Modal>
 }
 
 export function Records({page,title,items,columns,add,actions,go}){
-  const {rows}=useBuildSync()
+  const {rows}=useCapstone()
   const [dialog,setDialog]=useState(null)
   const [search,setSearch]=useState('')
-  const source=items||rows(page)
+  const records=items||rows(page)
+  const source=page==='milestones' ? [...records].sort((a,b)=>
+    a.project_name.localeCompare(b.project_name) || a.project_id-b.project_id ||
+    String(a.planned_start).localeCompare(String(b.planned_start)) || a.milestone_id-b.milestone_id
+  ) : records
   const fields=columns?.split(' ')||Object.keys(source[0]||{}).filter((key,i)=>!key.endsWith('_id')||!i)
+  const requests=page==='purchase-requests' && !items
+  const groups=requests ? [
+    ['request_id','request_date'],['project_name','material_description'],
+    ['approval_status','urgency_level'],['requester_name','requested_by','approved_by_name','approved_by'],
+    ['estimated_cost']
+  ].map(group=>group.filter(k=>fields.includes(k))).filter(group=>group.length) : fields.map(k=>[k])
+  const headings={request_id:'Request',project_name:fields.includes('material_description')?'Project / Material':'Project',approval_status:'Status',requester_name:'Requested by',estimated_cost:'Estimated cost'}
+  const heading=k=>requests ? headings[k]||label(k) : label(k)
   const filtered=source.filter(row=>!search||fields.some(field=>String(row[field]??'').toLowerCase().includes(search.toLowerCase())))
   return <Panel className="overflow-hidden">
     <div className="flex flex-wrap items-center gap-3 p-5">
       <h2 className="mr-auto text-base font-bold">{title} <span className="ml-1 text-xs text-slate-500">{filtered.length}</span></h2>
       {!items&&<input type="search" placeholder="Search records" aria-label={'Search '+title} value={search} onChange={e=>setSearch(e.target.value)} className="w-44 rounded-lg border p-2 text-sm"/>}
-      {add&&<Button size="sm" onClick={()=>setDialog({config:add,row:{}})}><Plus size={16}/>{add.title}</Button>}
-      {go&&<Button variant="subtle" size="sm" onClick={()=>go(page)}>View all <ChevronRight size={14}/></Button>}
+      {add&&<Button data-anim="plus" aria-expanded={dialog?.config===add} size="sm" onClick={()=>setDialog({config:add,row:{}})}><Plus size={16}/>{add.title}</Button>}
+      {go&&<Button data-anim="relay" variant="subtle" size="sm" onClick={()=>go(page)}>View all <ChevronRight size={14}/></Button>}
     </div>
-    {!filtered.length?<div className="p-8 text-center text-sm text-slate-600"><ClipboardList size={24} className="mx-auto mb-3"/>No matching records in this view.</div>:
-    <div className="overflow-x-auto"><table className="w-full text-left text-sm">
-      <thead><tr>{actions&&<th>Actions</th>}{fields.map(key=><th className={money.test(key)?'text-right':''} key={key}>{label(key)}</th>)}</tr></thead>
-      <tbody>{filtered.map((row,i)=><tr key={i}>
-        {actions&&<td><div className="flex min-w-max gap-2">{actions(row).filter(Boolean).map(config=>
-          <Button key={config.title} size="sm" variant="secondary" onClick={()=>setDialog({config,row})}>{config.title}</Button>)}</div></td>}
-        {fields.map(key=><td key={key} className={money.test(key)?'whitespace-nowrap text-right font-semibold':'min-w-28 max-w-xs break-words'}>{display(key,row[key])}</td>)}
+    {!filtered.length?<div className="empty-state p-8 text-center text-sm text-slate-600">No records match this view. Check the project or search term.</div>:
+    <div className={requests?"overflow-x-auto request-list":"overflow-x-auto"}><table className="w-full text-left text-sm">
+      <thead><tr>{actions&&<th>Actions</th>}{groups.map(([key])=><th className={(money.test(key)||numeric.test(key))?'text-right':''} key={key}>{heading(key)}</th>)}</tr></thead>
+      <tbody>{filtered.map((row,i)=><tr key={i} data-row={row[Object.keys(row)[0]]+":"+String(row[fields[0]])}>
+        {actions&&<td className="record-actions"><div className="flex min-w-max gap-2">{actions(row).filter(Boolean).map(config=>
+          <Button data-anim="brackets" key={config.title} size="sm" variant="secondary" onClick={()=>setDialog({config,row})}>{config.title}</Button>)}</div></td>}
+        {groups.map(([key,...details])=><td data-label={heading(key)} key={key} className={(money.test(key)||numeric.test(key))?'whitespace-nowrap text-right font-semibold':'min-w-28 max-w-xs break-words'}>{display(key,row[key])}
+          {details.map(k=>row[k]!=null&&<span key={k} className="mt-1 block text-xs text-slate-600">
+            {k==='approved_by_name'?'Reviewed by: ':k==='approved_by'?'Reviewer ID: ':k==='requested_by'?'Requester ID: ':k==='urgency_level'?'Urgency: ':''}{display(k,row[k])}
+          </span>)}
+        </td>)}
       </tr>)}</tbody>
     </table></div>}
     {dialog&&<Entry {...dialog} page={page} close={()=>setDialog(null)}/>}
@@ -124,16 +143,16 @@ export function Records({page,title,items,columns,add,actions,go}){
 }
 
 export function Summary({title,subtitle,metrics,children}){
-  const {activeRole}=useBuildSync()
+  const {activeRole,user}=useCapstone()
   return <div className="space-y-5">
-    <section className="dashboard-banner rounded-xl p-6 text-white">
-      <img className="scene" src="/assets/images/cranes.jpg" alt=""/>
+    <section data-anim="spot" className="dashboard-banner rounded-xl p-6 text-white">
+      <img className="scene" src="/assets/images/cranes.jpg" alt="Tower cranes above a construction site at dusk"/>
       <p className="text-xs font-semibold uppercase tracking-wider text-amber-300">{activeRole}</p>
       <h2 className="mt-1 text-2xl font-bold">{title}</h2>
       <p className="mt-1 text-sm">{subtitle}</p>
     </section>
-    <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-      {Object.entries(metrics).map(([key,value])=><Panel key={key} className="p-5"><p className="text-sm font-medium text-slate-600">{key}</p><p className="mt-2 break-words text-xl font-bold">{value}</p></Panel>)}
+    <div data-widgets={user.user_id+"-"+activeRole} className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      {Object.entries(metrics).map(([key,value])=><Panel data-anim="spot" key={key} className="p-5"><p className="text-sm font-medium text-slate-600">{key}</p><p data-count="" className="mt-2 break-words text-xl font-bold">{value}</p></Panel>)}
     </div>
     {children}
   </div>

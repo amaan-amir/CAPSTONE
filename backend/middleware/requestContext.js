@@ -13,7 +13,7 @@ export function attachRequestContext(pool) {
         await requestFor(transaction)
           .input('user_role', sql.NVarChar(50), user?.role || null)
           .input('actor', sql.Int, user?.user_id || null)
-          .query("EXEC sys.sp_set_session_context @key=N'app_user_role', @value=@user_role; EXEC sys.sp_set_session_context @key=N'user_id', @value=@actor;")
+          .query("EXEC sys.sp_set_session_context @key=N'change_reason', @value=NULL; EXEC sys.sp_set_session_context @key=N'app_user_role', @value=@user_role; EXEC sys.sp_set_session_context @key=N'user_id', @value=@actor;")
       }
       await req.setActor(null)
       req.db = {

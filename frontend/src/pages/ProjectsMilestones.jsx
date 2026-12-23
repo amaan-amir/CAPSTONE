@@ -1,9 +1,9 @@
-import {useBuildSync,formatMoney} from '../context/BuildSyncContext'
+import {useCapstone,formatMoney} from '../context/CapstoneContext'
 import {Records,Summary,create,edit,action,requestForm,subcontractorFields,voucher} from '../components/Records'
 import {Panel,ProgressBar} from '../components/Ui'
 
 export default function ManagerDashboard({page,title,go}){
-  const {rows}=useBuildSync()
+  const {rows}=useCapstone()
   const projects=rows('projects')
   const pending=rows('approvals/pending')
   const drafts=rows('payment-certificates').filter(c=>c.payment_status==='Draft')
@@ -14,17 +14,25 @@ export default function ManagerDashboard({page,title,go}){
   const certify=r=>[r.payment_status==='Draft'&&within(r,r.gross_amount)&&action('Certify','payment-certificates/'+r.certificate_id+'/approve'),voucher]
   if(page==='overview')return <Summary title="Project delivery" subtitle="Monitor progress, committed costs and decisions on your projects."
     metrics={{'My projects':projects.length,'Pending requests':pending.length,'Draft certificates':drafts.length,'Inspection issues':issues.length}}>
-    <div className="grid gap-4 lg:grid-cols-2">{projects.map(p=>{
+    <div className="grid items-start gap-4 lg:grid-cols-2">{projects.map(p=>{
       const budget=rows('budget-allocations').filter(b=>b.project_id===p.project_id)
       const total=budget.reduce((n,b)=>n+b.allocated_amount,0)
       const used=budget.reduce((n,b)=>n+b.committed_amount+b.spent_to_date,0)
       const steps=rows('milestones').filter(m=>m.project_id===p.project_id)
-      return <Panel key={p.project_id} className="space-y-3 p-5">
-        <h3 className="font-bold">{p.project_name}</h3>
+      return <Panel data-anim="tilt" key={p.project_id} className="project-tile space-y-3 p-5">
+        <div className="project-cover">
+          <img loading="lazy" decoding="async" src={'/assets/images/'+['bridge.webp','foundation.jpg','towers.jpg','cranes.jpg'][p.project_id%4]} alt={['Steel bridge girder under construction','Foundation work on a construction site','Completed office towers','Tower cranes at dusk'][p.project_id%4]}/>
+          <h3 className="font-bold">{p.project_name}</h3>
+        </div>
         <p className="text-sm text-slate-600">{formatMoney(used)} committed or spent of {formatMoney(total)}</p>
         <ProgressBar value={total?100*used/total:0}/>
         <p className="text-sm">{steps.filter(s=>s.status==='Certified').length} of {steps.length} milestones certified</p>
         <p className="text-xs text-slate-600">Approval limit {formatMoney(p.approval_authority_limit)}</p>
+        <button type="button" data-expand="" aria-expanded="false" aria-controls={'stages-'+p.project_id} className="flex items-center gap-2 text-sm font-semibold text-navy"><span aria-hidden="true">+</span> Milestone details</button>
+        <div className="motion-details" id={'stages-'+p.project_id} aria-hidden="true"><div>
+          <p className="text-sm font-semibold">Available {formatMoney(total-used)}</p>
+          {steps.map(m=><p className="mt-2 text-sm" key={m.milestone_id}>{m.milestone_name} &middot; {m.completion_pct}%</p>)}
+        </div></div>
       </Panel>
     })}</div>
     <Records title="Requests awaiting review" page="purchase-requests" items={pending} columns="project_name material_description estimated_cost" actions={review} go={go}/>
